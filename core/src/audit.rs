@@ -124,15 +124,25 @@ pub fn to_json(rows: &[Entry]) -> Value {
         .collect()
 }
 
-/// Write the full audit log as CSV to `<data dir>/exports/audit-<ts>.csv`.
-pub fn export_to_file() -> Result<std::path::PathBuf, String> {
+/// The full audit log as CSV text.
+pub fn csv() -> Result<String, String> {
     let data = crate::config::data_dir().ok_or("no data directory")?;
-    let dir = data.join("exports");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let file = dir.join(format!("audit-{}.csv", crate::store::now_secs()));
-    std::fs::write(&file, to_csv(&rows(&data.join("history.jsonl"), 0)))
-        .map_err(|e| e.to_string())?;
-    Ok(file)
+    Ok(to_csv(&rows(&data.join("history.jsonl"), 0)))
+}
+
+/// Write the full audit log as CSV into `dir` (the export folder from the settings when `None`).
+pub fn export_to_file(dir: Option<&Path>) -> Result<std::path::PathBuf, String> {
+    let dir = match dir {
+        Some(d) => d.to_path_buf(),
+        None => crate::config::Config::load()
+            .0
+            .export_folder()
+            .ok_or("no data directory")?,
+    };
+    crate::config::write_export(
+        &dir.join(crate::store::export_name("audit", "csv")),
+        &csv()?,
+    )
 }
 
 #[cfg(test)]

@@ -68,6 +68,10 @@ pub struct Config {
     pub token_prices: BTreeMap<String, crate::usage::Price>,
     /// Where else notices go: Slack, Discord, ntfy (phone push) or any JSON endpoint.
     pub webhooks: Vec<crate::webhook::Webhook>,
+    /// Folder exports are saved to. Empty = `<data dir>/exports`.
+    pub export_dir: String,
+    /// Show a Save as box for every export (the box starts in `export_dir`).
+    pub ask_export_path: bool,
 }
 
 impl Default for Config {
@@ -95,6 +99,8 @@ impl Default for Config {
             rate_limit: 300,
             token_prices: BTreeMap::new(),
             webhooks: vec![],
+            export_dir: String::new(),
+            ask_export_path: true,
         }
     }
 }
@@ -111,6 +117,25 @@ pub fn data_dir() -> Option<PathBuf> {
         PathBuf::from(std::env::var_os("HOME")?).join(".local/share")
     };
     Some(base.join("agent-control-centre"))
+}
+
+impl Config {
+    /// Where exports go: the chosen folder, or `<data dir>/exports`.
+    pub fn export_folder(&self) -> Option<PathBuf> {
+        match self.export_dir.trim() {
+            "" => Some(data_dir()?.join("exports")),
+            d => Some(PathBuf::from(d)),
+        }
+    }
+}
+
+/// Write an export file, creating its folder first, and return the path.
+pub fn write_export(file: &std::path::Path, body: &str) -> Result<PathBuf, String> {
+    if let Some(dir) = file.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    std::fs::write(file, body).map_err(|e| format!("{}: {e}", file.display()))?;
+    Ok(file.to_path_buf())
 }
 
 pub fn path() -> Option<PathBuf> {
@@ -174,6 +199,19 @@ pub fn addr() -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn export_folder_defaults_to_data_dir_and_writes_nested_files() {
+        let mut c = Config::default();
+        assert!(c.ask_export_path);
+        assert!(c.export_folder().is_none_or(|d| d.ends_with("exports")));
+        let dir = std::env::temp_dir().join(format!("acc-export-{}", std::process::id()));
+        c.export_dir = dir.display().to_string();
+        assert_eq!(c.export_folder(), Some(dir.clone()));
+        let f = write_export(&dir.join("nested/report.json"), "{}").unwrap();
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "{}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn defaults_partial_files_and_loopback_only() {
