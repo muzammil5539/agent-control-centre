@@ -52,6 +52,14 @@ Compact mode, and an agent launched from the HUD with its output:
   SIGSTOP/SIGCONT on the whole process group; Windows: Stop only). Pause shows "pausing…" until the OS
   confirms it, Stop asks for a second click, and *Pause all* / *Resume all* act on everything at once.
   Quitting the HUD (or killing it) stops the agents it launched.
+- **What your agents cost.** With the Claude Code hooks installed, each session's token use is read from its
+  transcript when it stops and priced per model (input, output, cache writes and reads), so every card shows
+  tokens and an API-equivalent cost. Prices are editable (`token_prices`); any agent can also report its own.
+- **Alerts that reach you away from the desk** *(Pro)*. Notifications go to Slack, Discord, ntfy (push to your
+  phone) or any JSON endpoint, filtered by severity. Commands and paths stay on your machine unless you tick
+  "details" for that webhook. `acc webhook-test URL` checks one.
+- **Audit log export** *(Pro)*. Every approval, denial, automatic approval, answer and control as CSV or JSON with
+  its risk level: `acc audit --since 30 --format csv --out audit.csv`, or one button in Settings.
 - **Auto-detect** agent CLIs already running (Claude Code, Codex, Gemini CLI, Aider, OpenCode, Goose,
   Cursor Agent, LangGraph, CrewAI) with CPU/memory, and control them too. Best-effort name matching.
 
@@ -81,6 +89,15 @@ because that needs a hook from the tool itself.
 
 Limits: popups that an IDE or agent draws itself (VS Code, Cursor, Codex, ...) cannot be answered from
 outside unless that tool exposes a hook or API for it. The HUD never clicks other apps' windows.
+
+## Free and Pro
+
+Everything above is free except the two items marked *Pro*: outgoing webhooks and the audit export.
+Official release builds include a 14-day Pro trial; after it, the app keeps working on the Free plan.
+A licence key (`acc license activate ACC1-…` or Settings > Licence) is checked offline: nothing phones home.
+Building from source gives the community edition with every feature on. See [docs/LICENSING.md](docs/LICENSING.md).
+
+![Pro settings](docs/settings-pro.png)
 
 ## Install
 
@@ -140,6 +157,8 @@ one JSON object per line). A broken `config.json` falls back to defaults and the
 | `allow_patterns` | `[]` | Actions approved without asking (`*` wildcard). Never high-risk ones. |
 | `require_registration` | `false` | Only accept agents that called `POST /register`. |
 | `rate_limit`, `max_parallel` | `300`, `2` | API requests per second; queued launches running at once. |
+| `token_prices` | `{}` | Per-model prices in USD per million tokens, overriding the built-in table: `{"claude-opus-5-5": {"input": 4, "output": 20, "cache_write": 5, "cache_read": 0.2}}`. Longest matching prefix wins. |
+| `webhooks` | `[]` | `[{"url": "https://ntfy.sh/my-topic", "kind": "ntfy", "min_severity": "warning", "include_details": false, "enabled": true}]`. Kinds: `slack`, `discord`, `ntfy`, `json`. https only (http only to localhost). Pro. |
 
 `ACC_ADDR`, `ACC_HOTKEY` and `ACC_DATA_DIR` override the file, which is how you run a second instance.
 

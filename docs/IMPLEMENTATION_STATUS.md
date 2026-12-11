@@ -67,6 +67,12 @@ diagnostic export (Settings button, `acc export`, `GET /export`), structured log
 starts a process or answers an approval, credentials scrubbed from history, notifications, launched-agent
 output, the log and exports (heuristic).
 
+**Selling (unreleased).** Claude Code cost tracking from transcripts (tested with a sample transcript and a
+real hook payload), webhooks to Slack, Discord, ntfy and JSON (tested against a local HTTP endpoint), audit
+export as CSV and JSON (tested, including spreadsheet-formula escaping), offline licence keys with trial and
+Free fallback (tested end to end with a throwaway key pair), and the Settings sections for all three (drawn on
+Xvfb; typing into fields was not driven because the test display has no window manager).
+
 ## Performance (release build, measured 2026-11-15)
 
 Measured on a virtual X display (Xvfb) with Mesa's **software** renderer, because that is where the tests
