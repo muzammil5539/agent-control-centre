@@ -165,6 +165,7 @@ Or build:
 
 ```sh
 cargo build --release     # binaries in target/release: agent-control-centre, acc
+cargo run --release       # opens the HUD; `cargo run --release --bin acc -- <command>` runs the CLI
 cargo test --workspace    # unit tests plus an end-to-end test with three real agent processes
 packaging/build-deb.sh    # optional: dist/agent-control-centre_<version>_amd64.deb
 ```

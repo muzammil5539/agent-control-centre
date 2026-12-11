@@ -27,6 +27,10 @@ cargo run -p acc-core --example license_tool -- keygen ~/acc-license.secret
 2. In GitHub: Settings > Secrets and variables > Actions > New repository secret,
    name `ACC_LICENSE_PUBKEY`, value the 64 hex characters. The public key is not secret,
    a repository secret just keeps it out of forks' builds.
+3. To try a key before a release, build with the public key and open the HUD, then paste the key in
+   Settings > Licence: `ACC_LICENSE_PUBKEY=<64 hex chars> cargo run --release` (PowerShell: set
+   `$env:ACC_LICENSE_PUBKEY` first). `cargo run --release --bin acc -- license activate <key>` does the
+   same from the terminal.
 
 ## Issuing a key after a sale
 

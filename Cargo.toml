@@ -8,6 +8,7 @@ version = "0.4.0"
 edition = "2024"
 description = "Always-on-top native HUD to monitor, approve and control AI agents on your machine"
 license = "FSL-1.1-MIT"
+default-run = "agent-control-centre" # plain `cargo run` opens the HUD; use `--bin acc` for the CLI
 
 [dependencies]
 acc-core = { path = "core" }
