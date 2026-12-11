@@ -208,7 +208,7 @@ mod linux {
 
     fn argb(rgb: [u8; 3]) -> Vec<Icon> {
         let mut d = dot_rgba(rgb);
-        for p in d.chunks_exact_mut(4) {
+        for p in d.as_chunks_mut::<4>().0 {
             p.rotate_right(1); // RGBA -> ARGB
         }
         vec![Icon {
