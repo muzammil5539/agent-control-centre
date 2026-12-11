@@ -37,7 +37,7 @@
   <p class="lead">Agent Control Centre is a small native window for Linux and Windows that watches Claude Code,
     Codex, Gemini CLI, Aider and any script you launch. Approve or deny each action with its risk level,
     see what every agent costs, and get the alert on your phone.</p>
-  <a class="cta primary" id="get-pro" href="https://github.com/muzammil5539/agent-control-centre/releases/latest">Get Pro</a>
+  <a class="cta primary" id="get-pro" href="#pricing">Pro checkout opens soon</a>
   <a class="cta ghost" href="https://github.com/muzammil5539/agent-control-centre/releases">Download free</a>
 
   <img class="hero" src="demo.gif" alt="Agent Control Centre showing three agents and an approval request">
@@ -52,12 +52,13 @@
     <div class="card"><h3>Two-minute setup</h3><p><code>acc install-hooks --gate bash</code> and Claude Code starts asking the HUD.</p></div>
   </div>
 
-  <h2>Pricing</h2>
+  <h2 id="pricing">Pricing</h2>
   <div class="grid">
     <div class="card"><h3>Free</h3><div class="price">$0</div>
       <ul><li>Agent board, approvals, questions</li><li>Launch, pause, resume, stop</li><li>History, cost tracking, desktop notifications</li></ul></div>
     <div class="card pro"><h3>Pro</h3><div class="price">$39 <small>one-time</small></div>
       <p class="launch">Launch offer: $29 for the first 100 buyers with code <code>LAUNCH29</code>.</p>
+      <p class="launch" id="pro-soon">Checkout opens with version 0.4.0 in January. Until then, the free download is fully usable.</p>
       <ul><li>Everything in Free</li><li>Webhooks: Slack, Discord, phone push</li><li>Audit log export</li><li>14-day free trial in the download</li></ul></div>
   </div>
 
@@ -68,7 +69,7 @@
 </main>
 <script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
 <script>
-  // Fill these two in from Paddle (see docs/LAUNCH-STEPS.md). A client-side token is
+  // Fill these two in from Paddle (launch plan, part 2). A client-side token is
   // meant to be public. test_... tokens use Paddle's sandbox, live_... tokens take real money.
   const PADDLE_CLIENT_TOKEN = "PADDLE_CLIENT_TOKEN";
   const PADDLE_PRICE_ID = "PADDLE_PRICE_ID";
@@ -76,7 +77,11 @@
   if (ready) {
     if (PADDLE_CLIENT_TOKEN.startsWith("test_")) Paddle.Environment.set("sandbox");
     Paddle.Initialize({ token: PADDLE_CLIENT_TOKEN });
-    document.getElementById("get-pro").addEventListener("click", (e) => {
+    document.getElementById("pro-soon").remove();
+    const button = document.getElementById("get-pro");
+    button.textContent = "Get Pro";
+    button.href = "#";
+    button.addEventListener("click", (e) => {
       e.preventDefault();
       Paddle.Checkout.open({ items: [{ priceId: PADDLE_PRICE_ID, quantity: 1 }] });
     });
