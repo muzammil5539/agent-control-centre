@@ -69,21 +69,24 @@
 </main>
 <script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
 <script>
-  // Fill these two in from Paddle (launch plan, part 2). A client-side token is
-  // meant to be public. test_... tokens use Paddle's sandbox, live_... tokens take real money.
-  const PADDLE_CLIENT_TOKEN = "PADDLE_CLIENT_TOKEN";
-  const PADDLE_PRICE_ID = "PADDLE_PRICE_ID";
-  const ready = !PADDLE_CLIENT_TOKEN.startsWith("PADDLE") && !PADDLE_PRICE_ID.startsWith("PADDLE");
-  if (ready) {
-    if (PADDLE_CLIENT_TOKEN.startsWith("test_")) Paddle.Environment.set("sandbox");
-    Paddle.Initialize({ token: PADDLE_CLIENT_TOKEN });
+  // Paddle checkout (launch plan, part 2). Client-side tokens and price IDs are public by design.
+  // GO-LIVE: replace this one line with the live_ token and the live price ID from Paddle's live dashboard.
+  const PADDLE = { token: "test_bf58b3bd8860be2961482515161", priceId: "pri_01m9kmt1etegdjdpq450xd2sn7" };
+  const sandbox = PADDLE.token.startsWith("test_");
+  // A sandbox checkout only takes test cards, so visitors keep seeing "opens soon" while you test.
+  // Open the sandbox checkout yourself with ?checkout=test on the page address.
+  const show = PADDLE.token.startsWith("live_") ||
+    (sandbox && new URLSearchParams(location.search).get("checkout") === "test");
+  if (show) {
+    if (sandbox) Paddle.Environment.set("sandbox");
+    Paddle.Initialize({ token: PADDLE.token });
     document.getElementById("pro-soon").remove();
     const button = document.getElementById("get-pro");
-    button.textContent = "Get Pro";
+    button.textContent = sandbox ? "Get Pro (test checkout)" : "Get Pro";
     button.href = "#";
     button.addEventListener("click", (e) => {
       e.preventDefault();
-      Paddle.Checkout.open({ items: [{ priceId: PADDLE_PRICE_ID, quantity: 1 }] });
+      Paddle.Checkout.open({ items: [{ priceId: PADDLE.priceId, quantity: 1 }] });
     });
   }
 </script>
