@@ -57,7 +57,8 @@ Compact mode, and an agent launched from the HUD with its output:
   tokens and an API-equivalent cost. Prices are editable (`token_prices`); any agent can also report its own.
 - **Alerts that reach you away from the desk** *(Pro)*. Notifications go to Slack, Discord, ntfy (push to your
   phone) or any JSON endpoint, filtered by severity. Commands and paths stay on your machine unless you tick
-  "details" for that webhook. `acc webhook-test URL` checks one.
+  "details" for that webhook. `acc webhook-test URL` checks one. Set-up steps are in
+  [Alerts on your phone, Slack or Discord](#alerts-on-your-phone-slack-or-discord-pro).
 - **Audit log export** *(Pro)*. Every approval, denial, automatic approval, answer and control as CSV or JSON with
   its risk level: `acc audit --since 30 --format csv --out audit.csv`, or one button in Settings.
 - **Auto-detect** agent CLIs already running (Claude Code, Codex, Gemini CLI, Aider, OpenCode, Goose,
@@ -89,6 +90,57 @@ because that needs a hook from the tool itself.
 
 Limits: popups that an IDE or agent draws itself (VS Code, Cursor, Codex, ...) cannot be answered from
 outside unless that tool exposes a hook or API for it. The HUD never clicks other apps' windows.
+
+## Alerts on your phone, Slack or Discord (Pro)
+
+You connect your own Slack, Discord or phone. Nothing goes through a server of ours: the HUD sends each
+alert straight to the link you paste.
+
+**1. Get a link**
+
+- **Slack:** create an incoming webhook for the channel you want, following
+  [Slack's guide](https://api.slack.com/messaging/webhooks), and copy its link (`https://hooks.slack.com/services/…`).
+- **Discord:** in your server, open **Server Settings > Integrations > Webhooks**, click **New Webhook**, pick
+  the channel, then **Copy Webhook URL** (`https://discord.com/api/webhooks/…`).
+- **Phone push (ntfy):** install the free ntfy app (Android or iOS), tap **+** and subscribe to a topic. Pick a
+  long, hard-to-guess name such as `acc-7f3k9q-alerts`, because anyone who knows the name can read it. Your link
+  is `https://ntfy.sh/` plus the name.
+- **Anything else** (Zapier, Make, n8n, your own server): any https address that accepts a JSON POST of
+  `{"source","agent_id","title","body","severity","ts"}`.
+
+**2. Add it in the HUD.** Open the **Settings** tab and scroll to **WEBHOOKS (PRO)**. Pick the kind
+(Slack, Discord, Ntfy or Json), paste the link, click **Send test** and check that the test alert arrives,
+then click **Add webhook**. Addresses must start with `https://` (plain `http://` only to this computer).
+
+Each webhook you add gets a row where you can:
+
+- untick it to pause it, or click **Remove**;
+- choose the lowest severity it sends: `info`, `warning` (the default) or `critical`;
+- tick **details** to include the action text. It is off by default, so commands and file paths stay on your
+  computer and only the alert's title is sent.
+
+**3. Test from a terminal** (optional). `acc webhook-test URL --kind slack` (or `discord`, `ntfy`, `json`;
+default `json`) sends the same sample alert and prints `delivered` or the error.
+
+**What sends an alert**
+
+| Severity | When |
+|---|---|
+| `critical` | An agent needs your decision (approval), or an agent fails |
+| `warning` | An agent is over budget, keeps failing (3 errors in a row), stops responding, runs longer than your limit, or reports that it needs attention; two agents change the same file; an agent process uses more CPU or memory than your limit; a queued task can't start |
+| `info` | An agent finishes |
+
+Set the budget, run-time, CPU and memory limits under **ALERTS (0 = OFF)** in the same tab; each is off until
+you set it. An alert that your notification settings keep quiet (below *Show notifications from*, snoozed, or
+a muted agent) is not sent either; critical ones always are.
+
+Good to know:
+
+- Alerts go out only while the HUD is running.
+- Real alerts need Pro (the trial counts). Without it the settings stay, the HUD shows "Webhooks are paused
+  until a Pro licence is active", and **Send test** and `acc webhook-test` still work so you can set things up.
+- Webhooks are stored in `config.json` (the `webhooks` key, see [Configuration](#configuration)). Treat that
+  file like a password, because a Slack or Discord webhook link lets anyone post to that channel.
 
 ## Free and Pro
 
