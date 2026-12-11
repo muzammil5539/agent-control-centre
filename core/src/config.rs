@@ -2,7 +2,7 @@
 //! file falls back to defaults and the reason is shown in the HUD. `ACC_ADDR`, `ACC_HOTKEY`
 //! and `ACC_DATA_DIR` override it (used by tests and second instances).
 use serde::{Deserialize, Serialize};
-use std::{net::SocketAddr, path::PathBuf, sync::OnceLock};
+use std::{collections::BTreeMap, net::SocketAddr, path::PathBuf, sync::OnceLock};
 
 pub const DEFAULT_ADDR: &str = "127.0.0.1:7777";
 pub const DEFAULT_HOTKEY: &str = "ctrl+alt+KeyA";
@@ -63,6 +63,11 @@ pub struct Config {
     pub max_parallel: usize,
     /// Requests per second accepted by the local API.
     pub rate_limit: u32,
+    /// Extra or corrected model prices (USD per million tokens) for Claude Code cost tracking,
+    /// keyed by model id prefix. The built-in table covers current Claude models.
+    pub token_prices: BTreeMap<String, crate::usage::Price>,
+    /// Where else notices go: Slack, Discord, ntfy (phone push) or any JSON endpoint.
+    pub webhooks: Vec<crate::webhook::Webhook>,
 }
 
 impl Default for Config {
@@ -88,6 +93,8 @@ impl Default for Config {
             require_registration: false,
             max_parallel: 2,
             rate_limit: 300,
+            token_prices: BTreeMap::new(),
+            webhooks: vec![],
         }
     }
 }

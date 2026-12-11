@@ -7,7 +7,7 @@ name = "agent-control-centre"
 version = "0.3.0"
 edition = "2024"
 description = "Always-on-top native HUD to monitor, approve and control AI agents on your machine"
-license = "MIT"
+license = "FSL-1.1-MIT"
 
 [dependencies]
 acc-core = { path = "core" }

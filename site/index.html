@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Control Centre: one window for every AI coding agent</title>
+<meta name="description" content="A native Linux and Windows control panel for Claude Code, Codex, Gemini CLI and Aider. Answer approvals, see what each agent costs, get alerts on your phone.">
+<!-- Draft. Not published. Replace CHECKOUT_URL before going live. -->
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --fg:#f1f5f9; --dim:#94a3b8; --accent:#22c55e; --border:#334155; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.6 "Fira Sans", system-ui, sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: clamp(2rem, 5vw, 3rem); line-height:1.15; margin:0 0 16px; }
+  h2 { margin-top: 64px; }
+  p.lead { color: var(--dim); font-size: 1.2rem; max-width: 640px; }
+  .cta { display:inline-block; margin: 24px 12px 0 0; padding: 12px 22px; border-radius: 10px; font-weight: 600; text-decoration:none; }
+  .primary { background: var(--accent); color: #052e16; }
+  .ghost { border:1px solid var(--border); color: var(--fg); }
+  img.hero { width:100%; max-width: 860px; margin-top: 40px; border-radius: 12px; border:1px solid var(--border); }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(260px,1fr)); gap: 16px; }
+  .card { background: var(--card); border:1px solid var(--border); border-radius: 12px; padding: 20px; }
+  .card h3 { margin: 0 0 6px; font-size: 1.05rem; }
+  .card p { margin: 0; color: var(--dim); }
+  .price { font-size: 2rem; font-weight: 700; }
+  .price small { font-size: 1rem; color: var(--dim); font-weight: 400; }
+  ul { padding-left: 20px; color: var(--dim); }
+  .pro { outline: 2px solid var(--accent); }
+  footer { margin-top: 80px; color: var(--dim); font-size: .9rem; }
+  code { font-family: "Fira Code", ui-monospace, monospace; background: #0b1220; padding: 2px 6px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Walk away from your coding agents.<br>Get pinged when they need you.</h1>
+  <p class="lead">Agent Control Centre is a small native window for Linux and Windows that watches Claude Code,
+    Codex, Gemini CLI, Aider and any script you launch. Approve or deny each action with its risk level,
+    see what every agent costs, and get the alert on your phone.</p>
+  <a class="cta primary" href="CHECKOUT_URL">Get Pro</a>
+  <a class="cta ghost" href="https://github.com/muzammil5539/agent-control-centre/releases">Download free</a>
+
+  <img class="hero" src="../docs/demo.gif" alt="Agent Control Centre showing three agents and an approval request">
+
+  <h2>Why people use it</h2>
+  <div class="grid">
+    <div class="card"><h3>Nothing runs without you</h3><p>Agents ask, you see the exact command and its risk. Unanswered requests expire. They are never approved by a timeout.</p></div>
+    <div class="card"><h3>Know what it costs</h3><p>Token use and API-equivalent cost per agent, read straight from Claude Code session transcripts.</p></div>
+    <div class="card"><h3>Alerts that find you</h3><p>Slack, Discord or a push to your phone with ntfy when an agent is waiting, fails or overspends.</p></div>
+    <div class="card"><h3>A record you can show</h3><p>Export every approval, denial and answer as CSV or JSON for your team or client.</p></div>
+    <div class="card"><h3>Native and local</h3><p>Rust and OpenGL, starts in a tenth of a second, no browser, no account. Your data stays on your machine.</p></div>
+    <div class="card"><h3>Two-minute setup</h3><p><code>acc install-hooks --gate bash</code> and Claude Code starts asking the HUD.</p></div>
+  </div>
+
+  <h2>Pricing</h2>
+  <div class="grid">
+    <div class="card"><h3>Free</h3><div class="price">$0</div>
+      <ul><li>Agent board, approvals, questions</li><li>Launch, pause, resume, stop</li><li>History, cost tracking, desktop notifications</li></ul></div>
+    <div class="card pro"><h3>Pro</h3><div class="price">$39 <small>one-time</small></div>
+      <ul><li>Everything in Free</li><li>Webhooks: Slack, Discord, phone push</li><li>Audit log export</li><li>14-day free trial in the download</li></ul></div>
+    <div class="card"><h3>Team</h3><div class="price">$15 <small>/ seat / month</small></div>
+      <ul><li>Pro for everyone</li><li>One invoice</li><li>Help wiring up hooks</li></ul></div>
+  </div>
+
+  <footer>Linux and Windows. macOS is planned. Licence keys are checked offline.</footer>
+</main>
+</body>
+</html>

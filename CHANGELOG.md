@@ -1,0 +1,24 @@
+# Changelog
+
+## Unreleased
+
+### Changed
+- **Licence:** from this version, FSL-1.1-MIT (free to use and modify, no competing resale, MIT after two years).
+  0.3.0 and earlier stay MIT. Pro is $39 one-time.
+
+### Added
+- **Cost tracking for Claude Code.** On `Stop` and `SessionEnd` the hook reads the session transcript,
+  totals input, output, cache write and cache read tokens per model and reports an API-equivalent cost.
+  Built-in prices for current Claude models; override with `token_prices` in `config.json`.
+  `resource.updated` accepts `usage_total: true` to replace rather than add to an agent's totals.
+- **Webhooks (Pro).** Notifications to Slack, Discord, ntfy or any JSON endpoint, with a minimum severity
+  per webhook. Details (commands, paths) are only sent when you tick "details". https only.
+  `acc webhook-test URL [--kind …]` and a Send test button in Settings.
+- **Audit export (Pro).** `acc audit [--since DAYS] [--format csv|json] [--out FILE]` and a button in
+  Settings: every approval, denial, automatic approval, answer and control with its risk level.
+  CSV cells that would run as spreadsheet formulas are escaped.
+- **Licences.** Offline Ed25519 keys (`acc license status|activate|deactivate`, Settings > Licence),
+  a 14-day trial in official builds, and `examples/license_tool.rs` for issuing keys. Community builds
+  (no public key compiled in) have every feature on. See docs/LICENSING.md.
+- CI checks formatting and clippy.
+- docs/MONETIZATION.md: buyer, pricing, launch plan and gaps.

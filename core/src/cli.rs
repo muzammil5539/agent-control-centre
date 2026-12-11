@@ -212,6 +212,33 @@ pub fn hook_to_event(v: &Value) -> Option<Value> {
     Some(e)
 }
 
+/// At the end of a turn or session, the session's running token and cost totals, read from
+/// the transcript Claude Code names in the hook payload. Sent as totals, so resending is safe.
+pub fn usage_event(
+    v: &Value,
+    e: &Value,
+    prices: &std::collections::BTreeMap<String, crate::usage::Price>,
+) -> Option<Value> {
+    let ev = v.get("hook_event_name").and_then(Value::as_str)?;
+    if !matches!(ev, "Stop" | "SessionEnd") {
+        return None;
+    }
+    let path = v.get("transcript_path").and_then(Value::as_str)?;
+    let s = crate::usage::summarize_file(std::path::Path::new(path), prices)?;
+    let t = s.total();
+    if t.total_in() + t.output == 0 {
+        return None;
+    }
+    Some(json!({
+        "event": "resource.updated",
+        "agent_id": e["agent_id"],
+        "tokens_in": t.total_in(),
+        "tokens_out": t.output,
+        "cost_usd": (s.cost_usd * 10_000.0).round() / 10_000.0,
+        "usage_total": true,
+    }))
+}
+
 fn flag(args: &[String], name: &str) -> Option<String> {
     args.iter()
         .position(|a| a == name)
@@ -378,7 +405,10 @@ const USAGE: &str = "usage: acc emit <event> <agent_id> [--name N] [--task T] [-
        acc hook [--gate off|bash|mutating|all] [--timeout S]   (reads a Claude Code hook payload on stdin)
        acc install-hooks [--gate G] [--timeout S] [--uninstall] [--settings FILE]   (Claude Code settings.json)
        acc status | acc export   (print agents / a diagnostic report as JSON)
-       acc token   (print the path of the API token file)";
+       acc token   (print the path of the API token file)
+       acc audit [--since DAYS] [--format csv|json] [--out FILE]   (approvals, answers and controls; Pro)
+       acc license [status | activate KEY | deactivate]
+       acc webhook-test URL [--kind slack|discord|ntfy|json]   (send a sample alert)";
 
 pub fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -399,6 +429,9 @@ pub fn main() {
             };
             let Some(e) = hook_to_event(&v) else { return };
             post(&e);
+            if let Some(u) = usage_event(&v, &e, &cfg.token_prices) {
+                post(&u);
+            }
             let tool = v.get("tool_name").and_then(Value::as_str).unwrap_or("");
             if v.get("hook_event_name").and_then(Value::as_str) == Some("PreToolUse")
                 && gate_applies(&gate, tool)
@@ -520,7 +553,129 @@ pub fn main() {
             Some(p) => println!("{}", p.display()), // send as `Authorization: Bearer <file contents>`
             None => std::process::exit(1),
         },
+        Some("audit") => std::process::exit(audit(&args)),
+        Some("license") => std::process::exit(license_cmd(&args)),
+        Some("webhook-test") if args.len() >= 2 => std::process::exit(webhook_test(&args)),
         _ => eprintln!("{USAGE}"),
+    }
+}
+
+fn audit(args: &[String]) -> i32 {
+    let status = crate::license::current();
+    if !status.pro() {
+        eprintln!(
+            "acc audit is a Pro feature ({}). `acc license activate KEY` unlocks it.",
+            status.label()
+        );
+        return 1;
+    }
+    let Some(dir) = crate::config::data_dir() else {
+        eprintln!("acc audit: no data directory");
+        return 1;
+    };
+    let since = match flag(args, "--since").map(|d| d.parse::<u64>()) {
+        Some(Ok(days)) => crate::store::now_secs().saturating_sub(days * 86_400),
+        Some(Err(_)) => {
+            eprintln!("acc audit: --since takes a number of days");
+            return 1;
+        }
+        None => 0,
+    };
+    let rows = crate::audit::rows(&dir.join("history.jsonl"), since);
+    let body = match flag(args, "--format").as_deref().unwrap_or("csv") {
+        "csv" => crate::audit::to_csv(&rows),
+        "json" => format!("{:#}\n", crate::audit::to_json(&rows)),
+        f => {
+            eprintln!("acc audit: unknown format {f} (csv or json)");
+            return 1;
+        }
+    };
+    match flag(args, "--out") {
+        Some(path) => match std::fs::write(&path, body) {
+            Ok(()) => {
+                eprintln!("{} entries written to {path}", rows.len());
+                0
+            }
+            Err(e) => {
+                eprintln!("acc audit: cannot write {path}: {e}");
+                1
+            }
+        },
+        None => {
+            print!("{body}");
+            0
+        }
+    }
+}
+
+fn license_cmd(args: &[String]) -> i32 {
+    match args.get(1).map(String::as_str) {
+        None | Some("status") => {
+            println!("{}", crate::license::current().label());
+            0
+        }
+        Some("activate") => {
+            let key = match args.get(2) {
+                Some(k) => k.trim().to_string(),
+                None => {
+                    let mut k = String::new();
+                    let _ = std::io::stdin().read_to_string(&mut k);
+                    k.trim().to_string()
+                }
+            };
+            match crate::license::activate(&key) {
+                Ok(s) => {
+                    println!("{}", s.label());
+                    0
+                }
+                Err(e) => {
+                    eprintln!("acc license: {e}");
+                    1
+                }
+            }
+        }
+        Some("deactivate") => match crate::license::deactivate() {
+            Ok(()) => {
+                println!("licence removed: {}", crate::license::current().label());
+                0
+            }
+            Err(e) => {
+                eprintln!("acc license: {e}");
+                1
+            }
+        },
+        Some(other) => {
+            eprintln!("acc license: unknown command {other}\n{USAGE}");
+            1
+        }
+    }
+}
+
+fn webhook_test(args: &[String]) -> i32 {
+    let kind = match flag(args, "--kind").as_deref().unwrap_or("json") {
+        "slack" => crate::webhook::Kind::Slack,
+        "discord" => crate::webhook::Kind::Discord,
+        "ntfy" => crate::webhook::Kind::Ntfy,
+        "json" => crate::webhook::Kind::Json,
+        k => {
+            eprintln!("acc webhook-test: unknown kind {k}");
+            return 1;
+        }
+    };
+    let hook = crate::webhook::Webhook {
+        url: args[1].clone(),
+        kind,
+        ..Default::default()
+    };
+    match crate::webhook::send(&hook, &crate::webhook::sample()) {
+        Ok(()) => {
+            println!("delivered");
+            0
+        }
+        Err(e) => {
+            eprintln!("acc webhook-test: {e}");
+            1
+        }
     }
 }
 
@@ -567,6 +722,36 @@ mod tests {
             (Some("tool.completed"), Some("Bash"))
         );
         assert!(p(r#"{"hook_event_name":"PreCompact"}"#).is_none());
+    }
+
+    #[test]
+    fn stop_hook_reports_session_totals() {
+        let dir = std::env::temp_dir().join(format!("acc-usage-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let t = dir.join("s.jsonl");
+        std::fs::write(&t, r#"{"type":"assistant","message":{"id":"m1","model":"claude-sonnet-5-5","usage":{"input_tokens":1000000,"output_tokens":100000,"cache_read_input_tokens":0}}}"#).unwrap();
+        let v = json!({"hook_event_name":"Stop","session_id":"abcdef123","transcript_path": t});
+        let e = hook_to_event(&v).unwrap();
+        let u = usage_event(&v, &e, &Default::default()).unwrap();
+        assert_eq!(
+            (
+                u["agent_id"].as_str(),
+                u["tokens_in"].as_u64(),
+                u["tokens_out"].as_u64(),
+                u["cost_usd"].as_f64(),
+                u["usage_total"].as_bool()
+            ),
+            (
+                Some("claude-abcdef12"),
+                Some(1_000_000),
+                Some(100_000),
+                Some(3.0),
+                Some(true)
+            )
+        );
+        let pre = json!({"hook_event_name":"PreToolUse","session_id":"x","transcript_path": t});
+        assert!(usage_event(&pre, &e, &Default::default()).is_none()); // only at the end of a turn
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
