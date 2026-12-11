@@ -66,6 +66,8 @@ pub struct Config {
     /// Extra or corrected model prices (USD per million tokens) for Claude Code cost tracking,
     /// keyed by model id prefix. The built-in table covers current Claude models.
     pub token_prices: BTreeMap<String, crate::usage::Price>,
+    /// Where else notices go: Slack, Discord, ntfy (phone push) or any JSON endpoint.
+    pub webhooks: Vec<crate::webhook::Webhook>,
 }
 
 impl Default for Config {
@@ -92,6 +94,7 @@ impl Default for Config {
             max_parallel: 2,
             rate_limit: 300,
             token_prices: BTreeMap::new(),
+            webhooks: vec![],
         }
     }
 }
