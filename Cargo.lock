@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "acc-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "ed25519-dalek",
  "getrandom 0.3.4",
@@ -133,7 +133,7 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "agent-control-centre"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "acc-core",
  "eframe",

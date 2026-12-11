@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 - unreleased
 
 ### Changed
 - **Licence:** from this version, FSL-1.1-MIT (free to use and modify, no competing resale, MIT after two years).
