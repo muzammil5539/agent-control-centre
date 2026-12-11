@@ -337,6 +337,9 @@ pub struct Event {
     pub tokens_out: Option<u64>,
     pub cost_usd: Option<f64>,
     pub latency_ms: Option<u64>,
+    /// tokens_in / tokens_out / cost_usd are the agent's running totals, not increments
+    /// (lets a reporter resend its totals without double counting).
+    pub usage_total: Option<bool>,
 }
 
 /// Why an event or request was refused.
@@ -897,9 +900,15 @@ impl Store {
         if new == Status::Done {
             a.progress = 100;
         }
-        a.usage.tokens_in += e.tokens_in.unwrap_or(0);
-        a.usage.tokens_out += e.tokens_out.unwrap_or(0);
-        a.usage.cost_usd += e.cost_usd.unwrap_or(0.0).max(0.0);
+        if e.usage_total == Some(true) {
+            a.usage.tokens_in = e.tokens_in.unwrap_or(a.usage.tokens_in);
+            a.usage.tokens_out = e.tokens_out.unwrap_or(a.usage.tokens_out);
+            a.usage.cost_usd = e.cost_usd.map_or(a.usage.cost_usd, |c| c.max(0.0));
+        } else {
+            a.usage.tokens_in += e.tokens_in.unwrap_or(0);
+            a.usage.tokens_out += e.tokens_out.unwrap_or(0);
+            a.usage.cost_usd += e.cost_usd.unwrap_or(0.0).max(0.0);
+        }
         a.usage.latency_ms = e.latency_ms.unwrap_or(a.usage.latency_ms);
         match kind {
             "tool.failed" | "agent.failed" => a.errors += 1,
@@ -1659,6 +1668,18 @@ mod tests {
         .unwrap();
         let u = s.agents["a"].usage;
         assert_eq!((u.tokens_in, u.tokens_out, notices(&mut s)), (10, 5, 1)); // over budget: one alert
+        for _ in 0..2 {
+            s.apply(Event {
+                tokens_in: Some(100),
+                tokens_out: Some(50),
+                cost_usd: Some(2.0),
+                usage_total: Some(true),
+                ..ev("resource.updated", "a")
+            })
+            .unwrap();
+        }
+        let u = s.agents["a"].usage;
+        assert_eq!((u.tokens_in, u.tokens_out, u.cost_usd), (100, 50, 2.0)); // totals replace, never double count
         assert!(s.outbox.is_empty());
     }
 

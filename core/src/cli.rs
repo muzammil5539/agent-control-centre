@@ -212,6 +212,33 @@ pub fn hook_to_event(v: &Value) -> Option<Value> {
     Some(e)
 }
 
+/// At the end of a turn or session, the session's running token and cost totals, read from
+/// the transcript Claude Code names in the hook payload. Sent as totals, so resending is safe.
+pub fn usage_event(
+    v: &Value,
+    e: &Value,
+    prices: &std::collections::BTreeMap<String, crate::usage::Price>,
+) -> Option<Value> {
+    let ev = v.get("hook_event_name").and_then(Value::as_str)?;
+    if !matches!(ev, "Stop" | "SessionEnd") {
+        return None;
+    }
+    let path = v.get("transcript_path").and_then(Value::as_str)?;
+    let s = crate::usage::summarize_file(std::path::Path::new(path), prices)?;
+    let t = s.total();
+    if t.total_in() + t.output == 0 {
+        return None;
+    }
+    Some(json!({
+        "event": "resource.updated",
+        "agent_id": e["agent_id"],
+        "tokens_in": t.total_in(),
+        "tokens_out": t.output,
+        "cost_usd": (s.cost_usd * 10_000.0).round() / 10_000.0,
+        "usage_total": true,
+    }))
+}
+
 fn flag(args: &[String], name: &str) -> Option<String> {
     args.iter()
         .position(|a| a == name)
@@ -399,6 +426,9 @@ pub fn main() {
             };
             let Some(e) = hook_to_event(&v) else { return };
             post(&e);
+            if let Some(u) = usage_event(&v, &e, &cfg.token_prices) {
+                post(&u);
+            }
             let tool = v.get("tool_name").and_then(Value::as_str).unwrap_or("");
             if v.get("hook_event_name").and_then(Value::as_str) == Some("PreToolUse")
                 && gate_applies(&gate, tool)
@@ -567,6 +597,36 @@ mod tests {
             (Some("tool.completed"), Some("Bash"))
         );
         assert!(p(r#"{"hook_event_name":"PreCompact"}"#).is_none());
+    }
+
+    #[test]
+    fn stop_hook_reports_session_totals() {
+        let dir = std::env::temp_dir().join(format!("acc-usage-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let t = dir.join("s.jsonl");
+        std::fs::write(&t, r#"{"type":"assistant","message":{"id":"m1","model":"claude-sonnet-5-5","usage":{"input_tokens":1000000,"output_tokens":100000,"cache_read_input_tokens":0}}}"#).unwrap();
+        let v = json!({"hook_event_name":"Stop","session_id":"abcdef123","transcript_path": t});
+        let e = hook_to_event(&v).unwrap();
+        let u = usage_event(&v, &e, &Default::default()).unwrap();
+        assert_eq!(
+            (
+                u["agent_id"].as_str(),
+                u["tokens_in"].as_u64(),
+                u["tokens_out"].as_u64(),
+                u["cost_usd"].as_f64(),
+                u["usage_total"].as_bool()
+            ),
+            (
+                Some("claude-abcdef12"),
+                Some(1_000_000),
+                Some(100_000),
+                Some(3.0),
+                Some(true)
+            )
+        );
+        let pre = json!({"hook_event_name":"PreToolUse","session_id":"x","transcript_path": t});
+        assert!(usage_event(&pre, &e, &Default::default()).is_none()); // only at the end of a turn
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

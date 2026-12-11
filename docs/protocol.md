@@ -108,7 +108,7 @@ Two ways to get an agent id:
 | `approval.required` | Creates an approval or a question, see below. |
 | `tool.started` / `tool.completed` / `tool.failed` | A tool call, with `tool` and optional `message`. Three failures in a row raise one "keeps failing" alert. |
 | `file.changed` | The agent changed `path` (absolute, or relative to `workspace`). Two agents reporting the same file within 10 minutes raise a conflict alert. |
-| `resource.updated` | Adds `tokens_in`, `tokens_out`, `cost_usd` to the agent's totals; `latency_ms` replaces the last value. Not written to history. |
+| `resource.updated` | Adds `tokens_in`, `tokens_out`, `cost_usd` to the agent's totals; with `"usage_total": true` they replace the totals instead (safe to resend). `latency_ms` replaces the last value. Not written to history. |
 | `checkpoint.created` | Recorded in history with `message`. |
 
 State rules (`next_status` in `core/src/store.rs`, tested for every status and event): heartbeat,
