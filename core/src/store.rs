@@ -1013,7 +1013,8 @@ impl Store {
     /// Two agents reporting a change to the same file within a short window is a conflict.
     /// Only agent-reported paths are used, so attribution is never guessed.
     fn file_changed(&mut self, id: &str, name: &str, workspace: &str, path: &str) {
-        let full = if Path::new(path).is_absolute() || workspace.is_empty() {
+        // has_root, not is_absolute: on Windows "/w/src" is rooted but has no drive letter
+        let full = if Path::new(path).has_root() || workspace.is_empty() {
             path.to_string()
         } else {
             format!("{workspace}/{path}")
