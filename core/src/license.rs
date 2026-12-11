@@ -11,7 +11,11 @@ use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 
 /// The seller's public key, fixed at build time. None = community build.
-pub const PUBLIC_KEY: Option<&str> = option_env!("ACC_LICENSE_PUBKEY");
+pub const PUBLIC_KEY: Option<&str> = match option_env!("ACC_LICENSE_PUBKEY") {
+    // CI passes an empty value when the secret is not set: that is a community build
+    Some(k) if !k.is_empty() => Some(k),
+    _ => None,
+};
 pub const TRIAL_DAYS: u64 = 14;
 const DAY: u64 = 86_400;
 
@@ -252,10 +256,10 @@ pub fn activate(key: &str) -> Result<Status, String> {
 
 /// Remove the saved key (moving to another machine).
 pub fn deactivate() -> Result<(), String> {
-    if let Some(p) = file("license.key") {
-        if p.exists() {
-            std::fs::remove_file(&p).map_err(|e| e.to_string())?;
-        }
+    if let Some(p) = file("license.key")
+        && p.exists()
+    {
+        std::fs::remove_file(&p).map_err(|e| e.to_string())?;
     }
     *CURRENT.lock().unwrap_or_else(|e| e.into_inner()) = None;
     Ok(())
