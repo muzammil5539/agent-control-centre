@@ -1,0 +1,78 @@
+name: Release
+# Push a tag like v0.4.0 to build the official (licence-checked) binaries and open a DRAFT release.
+# Nothing is published until the maintainer reviews the draft and presses Publish on GitHub.
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      ACC_LICENSE_PUBKEY: ${{ secrets.ACC_LICENSE_PUBKEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Refuse to build an official release without the licence key
+        shell: bash
+        run: |
+          if [ "${#ACC_LICENSE_PUBKEY}" -ne 64 ]; then
+            echo "ACC_LICENSE_PUBKEY is missing or not 64 hex characters; official builds need it." >&2
+            exit 1
+          fi
+      - name: Check the tag matches Cargo.toml
+        shell: bash
+        run: |
+          want="${GITHUB_REF_NAME#v}"
+          have=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if [ "$want" != "$have" ]; then echo "tag $GITHUB_REF_NAME but Cargo.toml says $have" >&2; exit 1; fi
+      - run: cargo test --release --workspace
+      - run: cargo build --release
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          mkdir -p dist "pkg/agent-control-centre-$v-linux-x86_64"
+          cp target/release/agent-control-centre target/release/acc README.md LICENSE.md CHANGELOG.md \
+             "pkg/agent-control-centre-$v-linux-x86_64/"
+          tar -C pkg -czf "dist/agent-control-centre-$v-linux-x86_64.tar.gz" "agent-control-centre-$v-linux-x86_64"
+          sh packaging/build-deb.sh
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $v = $env:GITHUB_REF_NAME.TrimStart('v')
+          $dir = "pkg/agent-control-centre-$v-windows-x86_64"
+          New-Item -ItemType Directory -Force -Path $dir, dist | Out-Null
+          Copy-Item target/release/agent-control-centre.exe, target/release/acc.exe, README.md, LICENSE.md, CHANGELOG.md $dir
+          Compress-Archive -Path $dir -DestinationPath "dist/agent-control-centre-$v-windows-x86_64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.os }}
+          path: dist/*
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums and release notes
+        run: |
+          cd dist && sha256sum * > SHA256SUMS.txt && cd ..
+          v="${GITHUB_REF_NAME#v}"
+          # the CHANGELOG section for this version, up to the next "## " heading
+          awk -v v="$v" '$0 ~ "^## "v {on=1; next} on && /^## / {exit} on' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then echo "See CHANGELOG.md" > notes.md; fi
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --draft --title "$GITHUB_REF_NAME" --notes-file notes.md
