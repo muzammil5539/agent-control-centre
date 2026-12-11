@@ -7,6 +7,8 @@
 //! on and nothing is checked, so building from source stays fully free.
 //!
 //! No network call is ever made: a key works on a machine that is offline forever.
+//! Refunded or leaked keys are listed by id in `core/revoked-keys.txt`, which every release
+//! carries, so they stop unlocking Pro once the buyer updates.
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 
@@ -17,6 +19,8 @@ pub const PUBLIC_KEY: Option<&str> = match option_env!("ACC_LICENSE_PUBKEY") {
     _ => None,
 };
 pub const TRIAL_DAYS: u64 = 14;
+/// Ids of keys that no longer unlock Pro, one per line (`#` starts a comment).
+pub const REVOKED: &str = include_str!("../revoked-keys.txt");
 const DAY: u64 = 86_400;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -47,6 +51,8 @@ pub enum Status {
     /// Trial over and no key: the free features keep working.
     Free,
     Expired(License),
+    /// The key is on the revoked list (refunded or leaked): the free features keep working.
+    Revoked(License),
 }
 
 impl Status {
@@ -62,7 +68,7 @@ impl Status {
         match self {
             Status::Community => "Community build: all features".into(),
             Status::Licensed(l) => format!(
-                "{} licence for {}{}",
+                "{}: licensed to {}{}",
                 if l.plan == "team" { "Team" } else { "Pro" },
                 l.email,
                 if l.expires == 0 {
@@ -80,8 +86,27 @@ impl Status {
                 "Licence for {} has expired: webhooks and audit export are paused",
                 l.email
             ),
+            Status::Revoked(l) => format!(
+                "The licence for {} was cancelled or refunded: webhooks and audit export are paused",
+                l.email
+            ),
         }
     }
+}
+
+/// A short id for a key, safe to publish: the first 22 characters of its signature.
+/// It names the key on the revoked list without giving the key away.
+pub fn key_id(key: &str) -> Option<String> {
+    let sig = key.trim().split_once('.')?.1;
+    (sig.len() >= 22 && sig.is_ascii()).then(|| sig[..22].to_string())
+}
+
+/// Whether a key is on a revoked list (one id per line, `#` comments).
+pub fn revoked_in(list: &str, key: &str) -> bool {
+    let Some(id) = key_id(key) else { return false };
+    list.lines()
+        .map(|l| l.split('#').next().unwrap_or("").trim())
+        .any(|l| l == id)
 }
 
 fn b64url_decode(s: &str) -> Option<Vec<u8>> {
@@ -180,11 +205,23 @@ pub fn public_hex(secret: &[u8; 32]) -> String {
 
 /// Work out the status from a key (if any), the first-run time and now.
 pub fn evaluate(public_key: Option<&str>, key: Option<&str>, first_run: u64, now: u64) -> Status {
+    evaluate_with(REVOKED, public_key, key, first_run, now)
+}
+
+fn evaluate_with(
+    revoked: &str,
+    public_key: Option<&str>,
+    key: Option<&str>,
+    first_run: u64,
+    now: u64,
+) -> Status {
     let Some(pk) = public_key else {
         return Status::Community;
     };
-    if let Some(Ok(l)) = key.map(|k| verify(k, pk)) {
-        return if l.expires != 0 && now > l.expires {
+    if let Some((k, Ok(l))) = key.map(|k| (k, verify(k, pk))) {
+        return if revoked_in(revoked, k) {
+            Status::Revoked(l)
+        } else if l.expires != 0 && now > l.expires {
             Status::Expired(l)
         } else {
             Status::Licensed(l)
@@ -244,6 +281,12 @@ pub fn current() -> Status {
 pub fn activate(key: &str) -> Result<Status, String> {
     let pk = PUBLIC_KEY.ok_or("this is the community build: every feature is already on")?;
     let l = verify(key, pk)?;
+    if revoked_in(REVOKED, key) {
+        return Err(format!(
+            "this key was cancelled or refunded and no longer unlocks Pro ({})",
+            l.email
+        ));
+    }
     if l.expires != 0 && crate::store::now_secs() > l.expires {
         return Err(format!(
             "this key expired; renew it to keep using paid features ({})",
@@ -352,5 +395,48 @@ mod tests {
         assert!(!Status::Expired(l).pro());
         // a bad key doesn't end a running trial
         assert!(evaluate(Some(&pk), Some("junk"), 100 * day, 101 * day).pro());
+    }
+
+    #[test]
+    fn revoked_keys_stop_unlocking_pro() {
+        let pk = public_hex(&SEED);
+        let l = License {
+            email: "refund@example.com".into(),
+            plan: "pro".into(),
+            seats: 1,
+            issued: 0,
+            expires: 0,
+        };
+        let key = issue(&l, &SEED);
+        let other = issue(
+            &License {
+                email: "keep@example.com".into(),
+                ..l.clone()
+            },
+            &SEED,
+        );
+        let id = key_id(&key).unwrap();
+        assert_eq!(id.len(), 22);
+        assert!(!key.contains(&format!("{id}.")) && !id.contains('.')); // only part of the signature
+        let list = format!("# refunds\n{id}  # order 123\n\n");
+        assert!(revoked_in(&list, &key) && revoked_in(&list, &format!(" {key}\n")));
+        assert!(!revoked_in(&list, &other) && !revoked_in("", &key) && !revoked_in(&list, "junk"));
+        let st = evaluate_with(&list, Some(&pk), Some(&key), 0, 1);
+        assert_eq!(st, Status::Revoked(l.clone()));
+        assert!(!st.pro() && st.label().contains("refund@example.com"));
+        assert_eq!(
+            evaluate_with(&list, Some(&pk), Some(&other), 0, 1),
+            Status::Licensed(License {
+                email: "keep@example.com".into(),
+                ..l
+            })
+        );
+        // the shipped list is well formed: ids only, no whole keys
+        for line in REVOKED.lines().map(|l| l.split('#').next().unwrap().trim()) {
+            assert!(
+                line.is_empty() || (line.len() == 22 && !line.contains('.')),
+                "{line}"
+            );
+        }
     }
 }

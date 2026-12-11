@@ -43,6 +43,19 @@ The storefront is Paddle (merchant of record, pays out to Payoneer). Paddle does
 `ACC1-` keys, so for the first sales issue each key by hand from the order email, then add a small
 webhook script that runs `issue` on each `transaction.completed` event and emails the key.
 
+## Cancelling a key (refunds, leaked keys)
+
+There is no server, so a key is cancelled by listing it in the next release:
+
+1. Run `cargo run -p acc-core --example license_tool -- revoke <the buyer's key>`. It prints a
+   22-character id (the start of the key's signature). It is safe to publish; it can't be used as a key.
+2. Add that id as a new line in `core/revoked-keys.txt`. You can add a note after `#`, such as
+   `# refund, order 123`, but no email addresses: the file is public.
+3. Commit it and release as usual. From that version on, the key shows "cancelled or refunded" in
+   Settings and can't be activated again; webhooks and audit export pause, the free features keep working.
+
+Someone who never updates keeps Pro on the old version. That is the trade-off for never phoning home.
+
 ## What a key holds
 
 `{"email", "plan": "pro"|"team", "seats", "issued", "expires"}` (Unix seconds; `expires` 0 means
@@ -50,7 +63,8 @@ perpetual). Seats are informational: nothing counts machines, so a key is not ti
 
 ## Limits, on purpose
 
-- No activation server, so a shared key cannot be revoked. If a key leaks widely, ship a new public
-  key in the next major version (paid upgrade anyway) and reissue keys to buyers.
+- No activation server, so a cancelled key stops working only in releases that list it (see above).
+  If keys leak at scale, ship a new public key in the next major version and reissue keys to buyers.
+- Settings shows "licensed to" and the buyer's email, which discourages casual sharing.
 - A user can reset the trial by deleting `trial` from the data directory. That is acceptable for
   a developer tool; the trial is a courtesy, not protection.

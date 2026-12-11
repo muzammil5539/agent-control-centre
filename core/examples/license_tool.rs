@@ -6,6 +6,8 @@
 //!   cargo run -p acc-core --example license_tool -- issue ~/acc-secret.key buyer@example.com pro 365 [seats]
 //!       prints a key for the buyer (days 0 = perpetual)
 //!   cargo run -p acc-core --example license_tool -- check <public key> <licence key>
+//!   cargo run -p acc-core --example license_tool -- revoke <licence key>
+//!       prints the line to add to core/revoked-keys.txt (refunds, leaked keys)
 use acc_core::license::{self, License};
 
 fn read_secret(path: &str) -> [u8; 32] {
@@ -62,8 +64,12 @@ fn main() {
             Ok(l) => println!("{}", serde_json::to_string_pretty(&l).unwrap_or_default()),
             Err(e) => die(&e),
         },
+        ["revoke", key] => match license::key_id(key) {
+            Some(id) => println!("{id}"),
+            None => die("that doesn't look like a licence key"),
+        },
         _ => die(
-            "usage: license_tool keygen FILE | issue FILE EMAIL pro|team DAYS [SEATS] | check PUBKEY KEY",
+            "usage: license_tool keygen FILE | issue FILE EMAIL pro|team DAYS [SEATS] | check PUBKEY KEY | revoke KEY",
         ),
     }
 }

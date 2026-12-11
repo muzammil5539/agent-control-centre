@@ -1,0 +1,3 @@
+# Licence keys that no longer unlock Pro (refunds, chargebacks, keys posted publicly).
+# One key id per line: `cargo run -p acc-core --example license_tool -- revoke <licence key>` prints it.
+# Only the id goes here, never the whole key. Each release carries this list; see docs/LICENSING.md.

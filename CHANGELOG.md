@@ -20,5 +20,8 @@
 - **Licences.** Offline Ed25519 keys (`acc license status|activate|deactivate`, Settings > Licence),
   a 14-day trial in official builds, and `examples/license_tool.rs` for issuing keys. Community builds
   (no public key compiled in) have every feature on. See docs/LICENSING.md.
+- **Cancelled keys.** Refunded or leaked keys listed by id in `core/revoked-keys.txt` stop unlocking
+  Pro from the release that lists them (`license_tool -- revoke KEY` prints the id). Settings shows
+  who a key is licensed to.
 - CI checks formatting and clippy.
 - docs/MONETIZATION.md: buyer, pricing, launch plan and gaps.
