@@ -30,11 +30,12 @@ polished, native control panel that answers approvals and tracks spend.
 |---|---|---|
 | Free | $0 | Everything except the two below. Keeps word of mouth going. |
 | Pro | **$39 one-time** (decided), updates within the major version | webhooks to Slack/Discord/phone, audit export, priority issues |
-| Team | $15 per seat per month, 3 seat minimum | Pro for everyone, one invoice, help setting up hooks |
+| Team | $15 per seat per month, 3 seat minimum (hidden until Pro sells) | Pro for everyone, one invoice, help setting up hooks |
 
 Why this level: below Crystl's $170/year, high enough that 50 sales cover a month of work.
 A one-time price fits developers who dislike subscriptions. A paid upgrade for each major version funds further work.
-Start with a launch discount (first 100 buyers at $29) to get early reviews.
+Launch offer (decided 2026-12-12): $29 for the first 100 buyers, then $39. It is a Paddle discount, code LAUNCH29, flat $10 off in USD, restricted to the Pro product, usage limit 100. Paddle counts a use when a payment completes, so checkouts open at the same moment can go a little past 100.
+The Team plan stays off the site and the terms until Pro sells.
 
 ## Launch channels, in order
 
