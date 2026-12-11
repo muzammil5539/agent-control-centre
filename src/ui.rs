@@ -297,6 +297,12 @@ pub struct App {
     pattern: String,
     exported: Option<Result<String, String>>,
     autostart: bool,
+    license_key: String,
+    license_msg: Option<Result<String, String>>,
+    hook_url: String,
+    hook_kind: acc_core::webhook::Kind,
+    hook_msg: Option<Result<String, String>>,
+    audit_msg: Option<Result<String, String>>,
 }
 
 /// One line of activity history; `with_agent` adds the agent name (global feed).
@@ -365,6 +371,12 @@ impl App {
             pattern: String::new(),
             exported: None,
             autostart: shell::autostart_enabled(),
+            license_key: String::new(),
+            license_msg: None,
+            hook_url: String::new(),
+            hook_kind: acc_core::webhook::Kind::Slack,
+            hook_msg: None,
+            audit_msg: None,
         }
     }
 
@@ -1564,6 +1576,131 @@ impl App {
             }
         });
 
+        section(ui, "LICENCE", DIM);
+        let status = acc_core::license::current();
+        ui.label(
+            RichText::new(status.label())
+                .size(12.0)
+                .color(if status.pro() { FG } else { AMBER }),
+        );
+        if !matches!(status, acc_core::license::Status::Community) {
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.license_key)
+                        .hint_text("ACC1-…")
+                        .desired_width(220.0)
+                        .font(egui::TextStyle::Monospace),
+                );
+                if button(ui, "Activate", Kind::Ghost).clicked() {
+                    self.license_msg = Some(
+                        acc_core::license::activate(self.license_key.trim()).map(|s| s.label()),
+                    );
+                    self.license_key.clear();
+                }
+                if matches!(status, acc_core::license::Status::Licensed(_))
+                    && button(ui, "Remove", Kind::Ghost).clicked()
+                {
+                    self.license_msg = Some(
+                        acc_core::license::deactivate()
+                            .map(|()| "Licence removed from this computer.".to_string()),
+                    );
+                }
+            });
+        }
+        match &self.license_msg {
+            Some(Ok(m)) => dim(ui, m.clone()),
+            Some(Err(e)) => {
+                ui.label(RichText::new(e).size(12.0).color(DANGER));
+            }
+            None => {}
+        }
+
+        section(ui, "WEBHOOKS (PRO)", DIM);
+        dim(
+            ui,
+            "Send notifications to Slack, Discord, ntfy (phone push) or any JSON endpoint.",
+        );
+        let mut drop = None;
+        for (i, h) in cfg.webhooks.iter_mut().enumerate() {
+            ui.horizontal(|ui| {
+                if button(ui, "Remove", Kind::Ghost).clicked() {
+                    drop = Some(i);
+                }
+                ui.checkbox(&mut h.enabled, "");
+                egui::ComboBox::from_id_salt(("hook-sev", i))
+                    .width(80.0)
+                    .selected_text(h.min_severity.label())
+                    .show_ui(ui, |ui| {
+                        for s in [Severity::Info, Severity::Warning, Severity::Critical] {
+                            ui.selectable_value(&mut h.min_severity, s, s.label());
+                        }
+                    });
+                ui.checkbox(&mut h.include_details, "details")
+                    .on_hover_text("Include the action text (commands, paths). Off keeps them on this computer.");
+                dim_mono(ui, format!("{:?} {}", h.kind, acc_core::webhook::host_of(&h.url)));
+            });
+        }
+        if let Some(i) = drop {
+            cfg.webhooks.remove(i);
+        }
+        ui.horizontal(|ui| {
+            use acc_core::webhook::Kind as K;
+            egui::ComboBox::from_id_salt("hook-kind")
+                .width(80.0)
+                .selected_text(format!("{:?}", self.hook_kind))
+                .show_ui(ui, |ui| {
+                    for k in [K::Slack, K::Discord, K::Ntfy, K::Json] {
+                        ui.selectable_value(&mut self.hook_kind, k, format!("{k:?}"));
+                    }
+                });
+            ui.add(
+                egui::TextEdit::singleline(&mut self.hook_url)
+                    .hint_text("https://hooks.slack.com/…")
+                    .desired_width(180.0)
+                    .font(egui::TextStyle::Monospace),
+            );
+        });
+        ui.horizontal(|ui| {
+            let hook = acc_core::webhook::Webhook {
+                url: self.hook_url.trim().to_string(),
+                kind: self.hook_kind,
+                ..Default::default()
+            };
+            let ok = acc_core::webhook::valid_url(&hook.url);
+            if button(ui, "Send test", Kind::Ghost).clicked() {
+                // one short request; the HUD pauses for at most the 8 s timeout
+                self.hook_msg = Some(
+                    acc_core::webhook::send(&hook, &acc_core::webhook::sample())
+                        .map(|()| "Test alert delivered.".to_string()),
+                );
+            }
+            if button(ui, "Add webhook", Kind::Ghost).clicked() {
+                if ok {
+                    cfg.webhooks.push(hook);
+                    self.hook_url.clear();
+                    self.hook_msg = None;
+                } else {
+                    self.hook_msg = Some(Err(
+                        "Use an https:// address (http only to this computer).".into(),
+                    ));
+                }
+            }
+        });
+        match &self.hook_msg {
+            Some(Ok(m)) => dim(ui, m.clone()),
+            Some(Err(e)) => {
+                ui.label(RichText::new(e).size(12.0).color(DANGER));
+            }
+            None => {}
+        }
+        if !status.pro() && !cfg.webhooks.is_empty() {
+            ui.label(
+                RichText::new("Webhooks are paused until a Pro licence is active.")
+                    .size(12.0)
+                    .color(AMBER),
+            );
+        }
+
         section(ui, "DATA", DIM);
         num(
             ui,
@@ -1587,6 +1724,23 @@ impl App {
             Some(Ok(p)) => dim_mono(ui, format!("Saved {p}")),
             Some(Err(e)) => {
                 ui.label(RichText::new(format!("Export failed: {e}")).color(DANGER));
+            }
+            None => {}
+        }
+        if button(ui, "Export audit log (CSV)", Kind::Ghost)
+            .on_hover_text("Every approval, denial, answer and control, with risk level. Pro.")
+            .clicked()
+        {
+            self.audit_msg = Some(if status.pro() {
+                acc_core::audit::export_to_file().map(|p| p.display().to_string())
+            } else {
+                Err("The audit export is part of Pro.".into())
+            });
+        }
+        match &self.audit_msg {
+            Some(Ok(p)) => dim_mono(ui, format!("Saved {p}")),
+            Some(Err(e)) => {
+                ui.label(RichText::new(format!("Audit export: {e}")).color(DANGER));
             }
             None => {}
         }

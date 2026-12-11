@@ -124,6 +124,17 @@ pub fn to_json(rows: &[Entry]) -> Value {
         .collect()
 }
 
+/// Write the full audit log as CSV to `<data dir>/exports/audit-<ts>.csv`.
+pub fn export_to_file() -> Result<std::path::PathBuf, String> {
+    let data = crate::config::data_dir().ok_or("no data directory")?;
+    let dir = data.join("exports");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let file = dir.join(format!("audit-{}.csv", crate::store::now_secs()));
+    std::fs::write(&file, to_csv(&rows(&data.join("history.jsonl"), 0)))
+        .map_err(|e| e.to_string())?;
+    Ok(file)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
