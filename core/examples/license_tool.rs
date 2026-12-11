@@ -9,8 +9,10 @@
 use acc_core::license::{self, License};
 
 fn read_secret(path: &str) -> [u8; 32] {
-    let text = std::fs::read_to_string(path).unwrap_or_else(|e| die(&format!("cannot read {path}: {e}")));
-    license::hex_decode::<32>(&text).unwrap_or_else(|| die("the secret key file is not 64 hex characters"))
+    let text =
+        std::fs::read_to_string(path).unwrap_or_else(|e| die(&format!("cannot read {path}: {e}")));
+    license::hex_decode::<32>(&text)
+        .unwrap_or_else(|| die("the secret key file is not 64 hex characters"))
 }
 
 fn die(msg: &str) -> ! {
@@ -41,7 +43,9 @@ fn main() {
             if !matches!(*plan, "pro" | "team") {
                 die("plan must be pro or team");
             }
-            let days: u64 = days.parse().unwrap_or_else(|_| die("days must be a number"));
+            let days: u64 = days
+                .parse()
+                .unwrap_or_else(|_| die("days must be a number"));
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs());
@@ -58,6 +62,8 @@ fn main() {
             Ok(l) => println!("{}", serde_json::to_string_pretty(&l).unwrap_or_default()),
             Err(e) => die(&e),
         },
-        _ => die("usage: license_tool keygen FILE | issue FILE EMAIL pro|team DAYS [SEATS] | check PUBKEY KEY"),
+        _ => die(
+            "usage: license_tool keygen FILE | issue FILE EMAIL pro|team DAYS [SEATS] | check PUBKEY KEY",
+        ),
     }
 }

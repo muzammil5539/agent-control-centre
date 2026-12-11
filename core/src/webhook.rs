@@ -162,6 +162,16 @@ pub fn render(
 }
 
 /// Send one notice to one endpoint and wait for the answer. Err carries a short reason.
+/// A harmless alert for "send test" buttons.
+pub fn sample() -> Notice {
+    Notice {
+        agent_id: "acc-test".into(),
+        title: "Agent Control Centre test alert".into(),
+        body: "If you can read this, alerts reach this webhook.".into(),
+        severity: crate::store::Severity::Warning,
+    }
+}
+
 pub fn send(w: &Webhook, n: &Notice) -> Result<(), String> {
     if !valid_url(&w.url) {
         return Err("the URL must start with https://".into());
