@@ -1,6 +1,6 @@
 # Making money from Agent Control Centre
 
-A plan, not a promise. Prices and the licence change are the owner's decisions.
+A plan, not a promise. Decided on 2026-12-11: FSL-1.1-MIT for new versions, Pro at $39 one-time.
 
 ## Who pays
 
@@ -29,11 +29,11 @@ polished, native control panel that answers approvals and tracks spend.
 | Plan | Price | What |
 |---|---|---|
 | Free | $0 | Everything except the two below. Keeps word of mouth going. |
-| Pro | **$39 one-time per major version**, or $49/year with updates | webhooks to Slack/Discord/phone, audit export, priority issues |
+| Pro | **$39 one-time** (decided), updates within the major version | webhooks to Slack/Discord/phone, audit export, priority issues |
 | Team | $15 per seat per month, 3 seat minimum | Pro for everyone, one invoice, help setting up hooks |
 
 Why this level: below Crystl's $170/year, high enough that 50 sales cover a month of work.
-A one-time price fits developers who dislike subscriptions; the yearly option funds updates.
+A one-time price fits developers who dislike subscriptions. A paid upgrade for each major version funds further work.
 Start with a launch discount (first 100 buyers at $29) to get early reviews.
 
 ## Launch channels, in order
@@ -59,7 +59,7 @@ already has Pro on. Options:
 | Source-available (FSL or BSL, converting to MIT after 2 years) | still public, but competitors cannot resell it; common for indie dev tools |
 | Closed Pro module | strongest protection; more work, less trust |
 
-Recommendation: FSL-1.1-MIT for new versions. Earlier MIT releases stay MIT.
+**Decided: FSL-1.1-MIT for 0.4.0 onward** (LICENSE.md). 0.3.0 and earlier stay MIT (LICENSE-MIT). FSL lets anyone use and modify the app but not sell a competing copy, and each version becomes MIT after two years.
 
 ## What is still missing before charging
 

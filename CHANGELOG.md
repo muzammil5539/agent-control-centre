@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+- **Licence:** from this version, FSL-1.1-MIT (free to use and modify, no competing resale, MIT after two years).
+  0.3.0 and earlier stay MIT. Pro is $39 one-time.
+
 ### Added
 - **Cost tracking for Claude Code.** On `Stop` and `SessionEnd` the hook reads the session transcript,
   totals input, output, cache write and cache read tokens per model and reports an API-equivalent cost.

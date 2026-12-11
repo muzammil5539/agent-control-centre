@@ -3,7 +3,7 @@ name = "acc-core"
 version = "0.3.0"
 edition = "2024"
 description = "Agent Control Centre core: protocol, store, local API, client SDK and the acc CLI (no GUI dependencies)"
-license = "MIT"
+license = "FSL-1.1-MIT"
 
 [[bin]]
 name = "acc"

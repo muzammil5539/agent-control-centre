@@ -178,4 +178,4 @@ one JSON object per line). A broken `config.json` falls back to defaults and the
 - The Windows build is cross-compiled; it has had less hands-on testing than Linux.
 
 Design system: dark slate + green accent, Fira Sans / Fira Code (SIL OFL), chosen with the ui-ux-pro-max skill.
-MIT licensed.
+Licensed under [FSL-1.1-MIT](LICENSE.md) from 0.4.0: free to use and modify, not to resell as a competing product, and each version becomes MIT two years after release. 0.3.0 and earlier stay [MIT](LICENSE-MIT).

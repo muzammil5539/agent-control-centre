@@ -31,9 +31,8 @@ cargo run -p acc-core --example license_tool -- keygen ~/acc-license.secret
 ## Issuing a key after a sale
 
 ```sh
-cargo run -p acc-core --example license_tool -- issue ~/acc-license.secret buyer@example.com pro 365
-cargo run -p acc-core --example license_tool -- issue ~/acc-license.secret team@corp.com team 365 10
-cargo run -p acc-core --example license_tool -- issue ~/acc-license.secret buyer@example.com pro 0   # perpetual
+cargo run -p acc-core --example license_tool -- issue ~/acc-license.secret buyer@example.com pro 0    # Pro, $39 one-time: never expires
+cargo run -p acc-core --example license_tool -- issue ~/acc-license.secret team@corp.com team 31 10  # Team, monthly: 10 seats, renew each month
 ```
 
 The output is one line, `ACC1-<payload>.<signature>`. Email it to the buyer. They paste it into
@@ -50,7 +49,7 @@ perpetual). Seats are informational: nothing counts machines, so a key is not ti
 
 ## Limits, on purpose
 
-- No activation server, so a shared key cannot be revoked. Yearly keys limit the damage; ship a
-  new public key in a release if one leaks widely.
+- No activation server, so a shared key cannot be revoked. If a key leaks widely, ship a new public
+  key in the next major version (paid upgrade anyway) and reissue keys to buyers.
 - A user can reset the trial by deleting `trial` from the data directory. That is acceptable for
   a developer tool; the trial is a courtesy, not protection.
