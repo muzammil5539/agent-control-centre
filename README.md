@@ -102,7 +102,14 @@ Building from source gives the community edition with every feature on. See [doc
 ## Install
 
 Grab the archive for your OS from [Releases](../../releases) and run `agent-control-centre`
-(`.exe` on Windows). Put `acc` (the small CLI) on your `PATH` if you want hooks/scripts. Or build:
+(`.exe` on Windows). Put `acc` (the small CLI) on your `PATH` if you want hooks/scripts.
+On Debian or Ubuntu, `sudo apt install ./agent-control-centre_<version>_amd64.deb` installs both.
+
+Windows shows a SmartScreen warning the first time, because the app is not code-signed yet.
+Click **More info**, then **Run anyway**. Each release lists SHA256 checksums in `SHA256SUMS.txt`
+if you want to check the download first.
+
+Or build:
 
 ```sh
 cargo build --release     # binaries in target/release: agent-control-centre, acc
