@@ -41,8 +41,14 @@ fn os_notify(n: Notice) {
 
 /// Hand queued notices to the OS. The store has already applied the user's preferences.
 fn flush(store: &Mutex<Store>) -> bool {
-    let out = std::mem::take(&mut store.lock().unwrap().outbox);
+    let (out, hooks) = {
+        let mut s = store.lock().unwrap();
+        (std::mem::take(&mut s.outbox), s.cfg.webhooks.clone())
+    };
     let any = !out.is_empty();
+    if any && acc_core::license::current().pro() {
+        acc_core::webhook::dispatch(hooks, out.clone());
+    }
     out.into_iter().for_each(os_notify);
     any
 }
