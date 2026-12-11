@@ -69,14 +69,14 @@ impl Status {
                     String::new()
                 } else {
                     format!(
-                        ", renews in {} days",
+                        ", valid for {} more days",
                         l.expires.saturating_sub(crate::store::now_secs()) / DAY
                     )
                 }
             ),
             Status::Trial { days_left } => format!("Pro trial: {days_left} days left"),
-            Status::Free => "Free plan".into(),
-            Status::Expired(l) => format!("Licence for {} has expired", l.email),
+            Status::Free => "Free plan: webhooks and audit export need Pro".into(),
+            Status::Expired(l) => format!("Licence for {} has expired: webhooks and audit export are paused", l.email),
         }
     }
 }
