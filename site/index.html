@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Agent Control Centre: one window for every AI coding agent</title>
 <meta name="description" content="A native Linux and Windows control panel for Claude Code, Codex, Gemini CLI and Aider. Answer approvals, see what each agent costs, get alerts on your phone.">
-<!-- Draft. Not published. Replace CHECKOUT_URL before going live. -->
 <style>
   :root { --bg:#0f172a; --card:#1e293b; --fg:#f1f5f9; --dim:#94a3b8; --accent:#22c55e; --border:#334155; }
   * { box-sizing: border-box; }
@@ -38,7 +37,7 @@
   <p class="lead">Agent Control Centre is a small native window for Linux and Windows that watches Claude Code,
     Codex, Gemini CLI, Aider and any script you launch. Approve or deny each action with its risk level,
     see what every agent costs, and get the alert on your phone.</p>
-  <a class="cta primary" href="CHECKOUT_URL">Get Pro</a>
+  <a class="cta primary" id="get-pro" href="https://github.com/muzammil5539/agent-control-centre/releases/latest">Get Pro</a>
   <a class="cta ghost" href="https://github.com/muzammil5539/agent-control-centre/releases">Download free</a>
 
   <img class="hero" src="demo.gif" alt="Agent Control Centre showing three agents and an approval request">
@@ -67,5 +66,21 @@
     <a href="terms.html">Terms</a> · <a href="privacy.html">Privacy</a> · <a href="refunds.html">Refunds</a> ·
     <a href="https://github.com/muzammil5539/agent-control-centre">Source</a></footer>
 </main>
+<script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
+<script>
+  // Fill these two in from Paddle (see docs/LAUNCH-STEPS.md). A client-side token is
+  // meant to be public. test_... tokens use Paddle's sandbox, live_... tokens take real money.
+  const PADDLE_CLIENT_TOKEN = "PADDLE_CLIENT_TOKEN";
+  const PADDLE_PRICE_ID = "PADDLE_PRICE_ID";
+  const ready = !PADDLE_CLIENT_TOKEN.startsWith("PADDLE") && !PADDLE_PRICE_ID.startsWith("PADDLE");
+  if (ready) {
+    if (PADDLE_CLIENT_TOKEN.startsWith("test_")) Paddle.Environment.set("sandbox");
+    Paddle.Initialize({ token: PADDLE_CLIENT_TOKEN });
+    document.getElementById("get-pro").addEventListener("click", (e) => {
+      e.preventDefault();
+      Paddle.Checkout.open({ items: [{ priceId: PADDLE_PRICE_ID, quantity: 1 }] });
+    });
+  }
+</script>
 </body>
 </html>
