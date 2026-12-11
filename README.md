@@ -64,6 +64,11 @@ Compact mode, and an agent launched from the HUD with its output:
   denied at once by `acc hook` (with any gate, even when the HUD is closed), and an approval request from any other
   agent is denied before it reaches you. Shell commands are checked word by word, so `cat .env` is caught but a
   path built at run time is not: treat it as a guard rail, not a sandbox. Edit the list in Settings > Protected files.
+- **Budget caps and stuck agents that act** *(Pro)*. Past a dollar or token budget, or after a set number of
+  minutes with no progress, an agent can be paused, stopped or (for agents you launched) restarted, not just
+  alerted on. A held agent's tool calls and approval requests are denied, and its process is paused or stopped when
+  the HUD can reach it, until you click **Let it continue** on its card or Resume. Claude Code reports cost at the
+  end of each turn, so it is held from its next tool call. The alerts themselves are free.
 - **Audit log export** *(Pro)*. Every approval, denial, automatic approval, answer and control as CSV or JSON with
   its risk level: `acc audit --since 30 --format csv --out audit.csv`, or one button in Settings.
 - **Auto-detect** agent CLIs already running (Claude Code, Codex, Gemini CLI, Aider, OpenCode, Goose,
@@ -155,6 +160,7 @@ Everything above is free except the items marked *Pro*:
 |---|---|
 | Alerts | Slack, Discord, ntfy (phone push) or any JSON endpoint |
 | Protected files | Agents can't touch secrets and keys, even after a mistaken Approve |
+| Automatic actions | Pause, stop or restart an agent past its budget or when it looks stuck |
 | Audit log export | Every decision as CSV or JSON |
 
 Official release builds include a 14-day Pro trial; after it, the app keeps working on the Free plan.
@@ -226,6 +232,9 @@ one JSON object per line). A broken `config.json` falls back to defaults and the
 | `min_severity`, `muted_agents`, `snooze_until` | `info`, `[]`, `0` | Notification preferences. Critical is always shown. |
 | `retention_days`, `stale_hours` | `30`, `24` | History kept; hours before finished agents leave the board. |
 | `cpu_alert`, `mem_alert_mb`, `runaway_mins`, `budget_usd` | `0` (off) | Alert thresholds. |
+| `budget_tokens` | `0` (off) | Alert when an agent uses more tokens (input + output) than this. |
+| `budget_action` | `alert` | `alert`, `pause` or `stop` once an agent is past `budget_usd` or `budget_tokens`. Pause and stop need Pro. |
+| `stuck_mins`, `stuck_action` | `0` (off), `alert` | Minutes without progress before a running agent counts as stuck, and then `alert`, `pause`, `stop` or `restart` (agents launched from the HUD). All but `alert` need Pro. |
 | `allow_patterns` | `[]` | Actions approved without asking (`*` wildcard). Never high-risk ones. |
 | `protected_paths` | secrets and keys (see Settings) | Paths agents may never read or change. A pattern with `/` or `~` matches the full path, one without matches the file name in any folder, `!` makes an exception, `*` matches anything. Empty = off (the app's own folder stays protected). Pro. |
 | `require_registration` | `false` | Only accept agents that called `POST /register`. |

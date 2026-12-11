@@ -238,12 +238,32 @@ pub struct Agent {
     #[serde(skip)]
     pub requested: Option<Status>,
     #[serde(skip)]
-    alerted: u8, // bit flags: repeated errors, runaway, budget
+    alerted: u8, // bit flags: repeated errors, runaway, budget, stuck
+    /// Held by a budget or stuck-agent rule (Pro): why. Its tool calls and approval requests are
+    /// denied until the user lets it continue.
+    #[serde(default)]
+    pub hold: Option<String>,
+    /// Last time it reported something other than a heartbeat (for stuck detection).
+    #[serde(skip, default = "now_secs")]
+    pub active_ts: u64,
+    /// The user let it continue past its budget: the budget rule won't hold it again.
+    #[serde(skip)]
+    pub waived: bool,
 }
 
 const ALERT_ERRORS: u8 = 1;
 const ALERT_RUNAWAY: u8 = 2;
 const ALERT_BUDGET: u8 = 4;
+const ALERT_STUCK: u8 = 8;
+
+/// What the HUD does to an agent on its own, when a Pro rule says so. The HUD's ticker carries
+/// these out, because only it can signal processes and restart launches.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Enforce {
+    Pause,
+    Stop,
+    Restart,
+}
 
 impl Agent {
     pub fn new(name: &str, source: Source) -> Self {
@@ -270,6 +290,9 @@ impl Agent {
             errors: 0,
             requested: None,
             alerted: 0,
+            hold: None,
+            active_ts: now_secs(),
+            waived: false,
         }
     }
     pub fn ttl(&self) -> Duration {
@@ -492,6 +515,8 @@ pub struct Store {
     pub outbox: Vec<Notice>,
     /// Problems the user should see (bad config, unwritable data directory).
     pub problems: Vec<String>,
+    /// Pauses, stops and restarts that Pro rules asked for. The HUD drains this.
+    pub enforce: Vec<(String, Enforce)>,
     files: HashMap<String, (String, u64)>, // path -> (agent id, when) for overlap detection
     seen_ids: VecDeque<String>,
     seq: u64,
@@ -836,7 +861,8 @@ impl Store {
         let detail = clip(e.detail.unwrap_or_default(), 4000);
         let approval_id = e.approval_id.clone().unwrap_or_else(|| id.clone());
         let mut auto = false;
-        let mut blocked = None;
+        let mut blocked: Option<String> = None; // why it was denied before anyone was asked
+        let mut protected = None;
         if kind == "approval.required" {
             let hash = action_hash(&detail);
             if let Some(x) = self
@@ -852,7 +878,12 @@ impl Store {
                 self.record(&id, &n, "approval.superseded", &d);
             }
             self.approvals.retain(|x| x.id != approval_id);
-            blocked = self.protected(&detail, e.workspace.as_deref().unwrap_or(""), &e.agent_id);
+            protected = self.protected(&detail, e.workspace.as_deref().unwrap_or(""), &e.agent_id);
+            let held = self.agents.get(&e.agent_id).and_then(|a| a.hold.clone());
+            blocked = protected
+                .as_ref()
+                .map(|p| format!("protected file {p}"))
+                .or(held.map(|h| format!("held: {h}")));
             auto = blocked.is_none()
                 && e.options.is_empty()
                 && risk(&detail) < Risk::High
@@ -923,7 +954,15 @@ impl Store {
             }
             _ => {}
         }
-        a.status = new;
+        a.status = if a.hold.is_some() && new == Status::Running {
+            Status::Paused // held by a rule: shown as paused until the user lets it continue
+        } else {
+            new
+        };
+        if kind != "agent.heartbeat" && kind != "resource.updated" {
+            a.active_ts = now_secs();
+            a.alerted &= !ALERT_STUCK;
+        }
         let mut alerts: Vec<(String, String)> = vec![];
         if a.errors >= 3 && a.alerted & ALERT_ERRORS == 0 {
             a.alerted |= ALERT_ERRORS;
@@ -932,13 +971,25 @@ impl Store {
                 format!("{} errors in a row", a.errors),
             ));
         }
-        let budget = self.cfg.budget_usd;
-        if budget > 0.0 && a.usage.cost_usd > budget && a.alerted & ALERT_BUDGET == 0 {
+        let (budget, cap) = (self.cfg.budget_usd, self.cfg.budget_tokens);
+        let tokens = a.usage.tokens_in + a.usage.tokens_out;
+        let over = if budget > 0.0 && a.usage.cost_usd > budget {
+            Some(format!(
+                "${:.2} spent, budget ${budget:.2}",
+                a.usage.cost_usd
+            ))
+        } else if cap > 0 && tokens > cap {
+            Some(format!("{tokens} tokens used, budget {cap}"))
+        } else {
+            None
+        };
+        let mut over_budget = None;
+        if let Some(why) = over
+            && a.alerted & ALERT_BUDGET == 0
+        {
             a.alerted |= ALERT_BUDGET;
-            alerts.push((
-                format!("{} is over budget", a.name),
-                format!("${:.2} spent, budget ${budget:.2}", a.usage.cost_usd),
-            ));
+            alerts.push((format!("{} is over budget", a.name), why.clone()));
+            over_budget = Some(why);
         }
         let (name, msg, task, ws) = (
             a.name.clone(),
@@ -952,6 +1003,10 @@ impl Store {
         for (t, b) in alerts {
             self.record(&id, &name, "alert", &t);
             self.notify(&id, t, b, Severity::Warning);
+        }
+        if let Some(why) = over_budget.filter(|_| !self.agents[&id].waived) {
+            let action = self.cfg.budget_action.clone();
+            self.act_on(&id, &action, format!("over budget ({why})"));
         }
         if kind == "approval.required" {
             self.approvals.push(Approval {
@@ -990,14 +1045,16 @@ impl Store {
                     auto.then_some(true)
                 };
             }
-            if let Some(path) = &blocked {
+            if blocked.is_some() {
                 self.record(&id, &name, "approval.blocked", &detail);
-                self.notify(
-                    &id,
-                    format!("{name} was stopped from touching a protected file"),
-                    path.clone(),
-                    Severity::Warning,
-                );
+                if let Some(path) = protected {
+                    self.notify(
+                        &id,
+                        format!("{name} was stopped from touching a protected file"),
+                        path,
+                        Severity::Warning,
+                    );
+                }
                 self.dirty = true;
                 return Ok(());
             }
@@ -1093,8 +1150,10 @@ impl Store {
             self.cfg.runaway_mins as u64 * 60,
             self.cfg.stale_hours as u64 * 3600,
         );
+        let stuck = self.cfg.stuck_mins as u64 * 60;
         let mut lost = vec![];
         let mut slow = vec![];
+        let mut quiet_long = vec![];
         for (id, a) in self.agents.iter_mut() {
             if a.source == Source::Api && matches!(a.status, Status::Running | Status::Waiting) {
                 let quiet = a.seen.elapsed();
@@ -1113,6 +1172,15 @@ impl Store {
             {
                 a.alerted |= ALERT_RUNAWAY;
                 slow.push((id.clone(), a.name.clone(), (now - a.started_ts) / 60));
+            }
+            if stuck > 0
+                && a.status == Status::Running
+                && a.conn != Conn::Lost
+                && now.saturating_sub(a.active_ts) > stuck
+                && a.alerted & ALERT_STUCK == 0
+            {
+                a.alerted |= ALERT_STUCK;
+                quiet_long.push((id.clone(), a.name.clone(), (now - a.active_ts) / 60));
             }
         }
         let expired: Vec<(String, String, String)> = self
@@ -1138,6 +1206,22 @@ impl Store {
                 Severity::Warning,
             );
             self.dirty = true;
+        }
+        for (id, name, mins) in quiet_long {
+            self.record(
+                &id,
+                &name,
+                "alert",
+                &format!("no progress for {mins} minutes"),
+            );
+            self.notify(
+                &id,
+                format!("{name} looks stuck"),
+                format!("no progress for {mins} minutes"),
+                Severity::Warning,
+            );
+            let action = self.cfg.stuck_action.clone();
+            self.act_on(&id, &action, format!("no progress for {mins} minutes"));
         }
         for (id, name, mins) in slow {
             self.record(&id, &name, "alert", &format!("running for {mins} minutes"));
@@ -1232,6 +1316,57 @@ impl Store {
         self.decide(approval_id, Err(option.into()));
     }
 
+    /// Carry out a budget or stuck-agent rule (Pro). `alert` (or Free) does nothing more than the
+    /// alert already sent. Pause and stop hold the agent, so its tool calls and approval requests
+    /// are denied, and signal its process when the HUD can. Restart applies to launched agents only.
+    pub fn act_on(&mut self, id: &str, action: &str, reason: String) {
+        if !matches!(action, "pause" | "stop" | "restart") || !crate::license::current().pro() {
+            return;
+        }
+        let Some(a) = self.agents.get_mut(id) else {
+            return;
+        };
+        let what = match action {
+            "restart" if a.source == Source::Managed => Some(Enforce::Restart),
+            "restart" => None, // only the HUD knows how to start it again
+            "stop" => Some(Enforce::Stop),
+            _ => Some(Enforce::Pause),
+        };
+        let Some(what) = what else { return };
+        if what != Enforce::Restart {
+            a.hold = Some(reason.clone());
+            if a.pid.is_none() && a.status == Status::Running {
+                a.status = Status::Paused;
+            }
+        }
+        let has_pid = a.pid.is_some();
+        let name = a.name.clone();
+        if has_pid || what == Enforce::Restart {
+            self.enforce.push((id.to_string(), what));
+        }
+        let event = format!("control.auto_{}", format!("{what:?}").to_lowercase());
+        self.record(id, &name, &event, &reason);
+        self.dirty = true;
+    }
+
+    /// The user lets a held agent continue.
+    pub fn release(&mut self, id: &str) {
+        let Some(a) = self.agents.get_mut(id) else {
+            return;
+        };
+        if a.hold.take().is_none() {
+            return;
+        }
+        a.waived = true;
+        if a.pid.is_none() && a.status == Status::Paused {
+            a.status = Status::Running;
+        }
+        a.active_ts = now_secs();
+        let name = a.name.clone();
+        self.record(id, &name, "control.released", "");
+        self.dirty = true;
+    }
+
     /// The protected path an action names, if Protected files (Pro) is on and one matches.
     fn protected(&self, detail: &str, workspace: &str, agent_id: &str) -> Option<String> {
         if !crate::license::current().pro() {
@@ -1290,7 +1425,7 @@ impl Store {
             "execution": a.status.api(), "connection": a.conn.label(),
             "task": a.task, "message": a.message, "progress": a.progress, "approval": a.approval,
             "pid": a.pid, "source": a.source, "capabilities": a.capabilities, "workspace": a.workspace,
-            "usage": a.usage, "last_seen": a.seen_ts,
+            "usage": a.usage, "last_seen": a.seen_ts, "hold": a.hold,
         })
     }
 
@@ -1468,7 +1603,7 @@ mod tests {
         let ap = &s.approvals[0];
         assert_eq!(
             (ap.status(), ap.blocked.as_deref(), ap.pending()),
-            ("denied", Some("/w/app/.env"), false)
+            ("denied", Some("protected file /w/app/.env"), false)
         );
         assert_eq!(s.agents["a"].status, Status::Running); // never waits on the user
         assert_eq!(s.agents["a"].approval, Some(false));
@@ -1481,6 +1616,105 @@ mod tests {
         s.cfg.protected_paths.clear();
         s.apply(ask("a", "r3", "$ cat src/.env")).unwrap();
         assert!(s.approvals[2].blocked.is_none()); // an empty list turns it off
+    }
+
+    #[test]
+    fn budget_caps_hold_the_agent_until_the_user_lets_it_continue() {
+        let mut s = Store::default();
+        s.cfg.budget_tokens = 1000;
+        s.cfg.budget_action = "pause".into();
+        s.apply(ev("agent.started", "a")).unwrap();
+        s.apply(Event {
+            tokens_in: Some(900),
+            tokens_out: Some(200),
+            ..ev("resource.updated", "a")
+        })
+        .unwrap();
+        let a = &s.agents["a"];
+        assert_eq!((a.status, a.hold.is_some()), (Status::Paused, true));
+        assert!(s.enforce.is_empty()); // no process to signal: the hold alone applies
+        assert!(s.history.iter().any(|h| h.event == "control.auto_pause"));
+        s.apply(ask("a", "r1", "$ cargo build")).unwrap();
+        assert_eq!(s.approvals[0].status(), "denied"); // held agents can't ask for more
+        assert!(
+            s.approvals[0]
+                .blocked
+                .as_deref()
+                .unwrap()
+                .starts_with("held: over budget")
+        );
+        s.apply(ev("agent.progress", "a")).unwrap();
+        assert_eq!(s.agents["a"].status, Status::Paused); // stays held
+        s.release("a");
+        assert_eq!(
+            (s.agents["a"].status, s.agents["a"].hold.is_none()),
+            (Status::Running, true)
+        );
+        s.apply(ev("agent.started", "a")).unwrap(); // new turn, still over budget
+        s.apply(Event {
+            tokens_in: Some(1),
+            ..ev("resource.updated", "a")
+        })
+        .unwrap();
+        assert!(s.agents["a"].hold.is_none()); // the user's choice to continue sticks
+
+        // A launched agent with a process is also paused at the OS level.
+        let mut m = Agent::new("m", Source::Managed);
+        m.pid = Some(4242);
+        s.agents.insert("m".into(), m);
+        s.cfg.budget_action = "stop".into();
+        s.apply(Event {
+            cost_usd: Some(5.0),
+            ..ev("resource.updated", "m")
+        })
+        .unwrap();
+        assert!(s.enforce.is_empty()); // no USD budget set yet
+        s.cfg.budget_usd = 1.0;
+        s.apply(Event {
+            cost_usd: Some(1.0),
+            ..ev("resource.updated", "m")
+        })
+        .unwrap();
+        assert_eq!(s.enforce, vec![("m".to_string(), Enforce::Stop)]);
+    }
+
+    #[test]
+    fn stuck_agents_alert_then_act_once() {
+        let mut s = Store::default();
+        s.cfg.stuck_mins = 10;
+        s.cfg.stuck_action = "restart".into();
+        s.apply(ev("agent.started", "api")).unwrap();
+        let mut m = Agent::new("m", Source::Managed);
+        m.pid = Some(4242);
+        s.agents.insert("m".into(), m);
+        s.sweep(1.0);
+        assert_eq!(notices(&mut s), 0); // not quiet long enough
+        for id in ["api", "m"] {
+            s.agents.get_mut(id).unwrap().active_ts = now_secs() - 11 * 60;
+        }
+        s.agents.get_mut("api").unwrap().seen = Instant::now(); // heartbeats keep it connected
+        s.sweep(1.0);
+        assert_eq!(notices(&mut s), 2);
+        assert_eq!(s.enforce, vec![("m".to_string(), Enforce::Restart)]); // only launched agents restart
+        assert!(s.agents["api"].hold.is_none());
+        s.sweep(1.0);
+        assert_eq!((notices(&mut s), s.enforce.len()), (0, 1)); // once per quiet spell
+        s.apply(ev("agent.heartbeat", "api")).unwrap();
+        s.apply(ev("agent.progress", "api")).unwrap(); // progress ends the spell
+        s.cfg.stuck_action = "alert".into();
+        s.agents.get_mut("api").unwrap().active_ts = now_secs() - 11 * 60;
+        let stuck = |s: &Store| {
+            s.history
+                .iter()
+                .filter(|h| h.message.starts_with("no progress"))
+                .count()
+        };
+        let before = stuck(&s);
+        s.sweep(1.0);
+        assert_eq!(
+            (stuck(&s), s.agents["api"].hold.is_none()),
+            (before + 1, true)
+        ); // a new spell alerts again, alert only
     }
 
     #[test]

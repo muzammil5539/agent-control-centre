@@ -55,6 +55,14 @@ pub struct Config {
     pub runaway_mins: u32,
     /// Alert when an agent reports more spend than this (USD). 0 = off.
     pub budget_usd: f64,
+    /// Alert when an agent reports more tokens (input + output) than this. 0 = off.
+    pub budget_tokens: u64,
+    /// What happens past a budget: alert | pause | stop. Pause and stop need Pro.
+    pub budget_action: String,
+    /// Alert when a running agent reports nothing new for this many minutes. 0 = off.
+    pub stuck_mins: u32,
+    /// What happens to a stuck agent: alert | pause | stop | restart. All but alert need Pro.
+    pub stuck_action: String,
     /// Actions matching one of these (`*` wildcard) are approved without asking. Never applies to high-risk actions.
     pub allow_patterns: Vec<String>,
     /// Paths agents may never read or change (Pro). See `protect.rs` for the pattern rules.
@@ -91,6 +99,10 @@ impl Default for Config {
             mem_alert_mb: 0,
             runaway_mins: 0,
             budget_usd: 0.0,
+            budget_tokens: 0,
+            budget_action: "alert".into(),
+            stuck_mins: 0,
+            stuck_action: "alert".into(),
             allow_patterns: vec![],
             protected_paths: crate::protect::defaults(),
             require_registration: false,
@@ -136,6 +148,9 @@ pub fn parse(text: &str) -> Result<Config, String> {
     }
     Ok(c)
 }
+
+/// Automatic actions a budget or stuck-agent rule can take, as stored in `config.json`.
+pub const ACTIONS: [&str; 4] = ["alert", "pause", "stop", "restart"];
 
 impl Config {
     /// The saved configuration (defaults when there is none) and any problem found reading it.

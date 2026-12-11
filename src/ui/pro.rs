@@ -2,6 +2,7 @@
 //! call from `ui.rs`.
 use super::{AMBER, DIM, Kind, button, dim, dim_mono, section};
 use acc_core::config::Config;
+use acc_core::store::Agent;
 use eframe::egui::{self, RichText};
 
 /// Protected files: paths no agent may read or change, even after a mistaken Approve.
@@ -49,4 +50,81 @@ pub fn protected_files(ui: &mut egui::Ui, cfg: &mut Config, pro: bool) {
                 .color(AMBER),
         );
     }
+}
+
+/// On an agent card: why a Pro rule is holding it, with a button to let it continue.
+/// Returns true when the button was clicked.
+pub fn hold_note(ui: &mut egui::Ui, a: &Agent) -> bool {
+    let Some(why) = &a.hold else { return false };
+    let mut go = false;
+    ui.horizontal_wrapped(|ui| {
+        ui.label(
+            RichText::new(format!("Held: {why}"))
+                .size(12.0)
+                .color(AMBER),
+        );
+        go = button(ui, "Let it continue", Kind::Ghost)
+            .on_hover_text("Its tool calls and requests are denied until you do")
+            .clicked();
+    });
+    go
+}
+
+/// Budget caps and stuck agents: what happens past a limit.
+pub fn automatic_actions(ui: &mut egui::Ui, cfg: &mut Config, pro: bool) {
+    section(ui, "AUTOMATIC ACTIONS (PRO)", DIM);
+    num_row(ui, "tokens an agent may use (0 = off)", |ui| {
+        ui.add(
+            egui::DragValue::new(&mut cfg.budget_tokens)
+                .range(0..=u64::MAX)
+                .speed(1000.0),
+        )
+    });
+    action_box(
+        ui,
+        "Past its budget (USD or tokens)",
+        &mut cfg.budget_action,
+        &["alert", "pause", "stop"],
+    );
+    num_row(
+        ui,
+        "minutes without progress before an agent counts as stuck (0 = off)",
+        |ui| ui.add(egui::DragValue::new(&mut cfg.stuck_mins).range(0..=10_000)),
+    );
+    action_box(
+        ui,
+        "When an agent is stuck",
+        &mut cfg.stuck_action,
+        &["alert", "pause", "stop", "restart"],
+    );
+    dim(
+        ui,
+        "Pause and stop hold the agent: its tool calls and approval requests are denied until you let it \
+         continue, and its process is paused or stopped when the HUD can reach it. Restart works for agents \
+         launched from the HUD. Alerts are free; the actions need Pro.",
+    );
+    if !pro && (cfg.budget_action != "alert" || cfg.stuck_action != "alert") {
+        ui.label(
+            RichText::new("Automatic actions are off until a Pro licence is active. You still get the alerts.")
+                .size(12.0)
+                .color(AMBER),
+        );
+    }
+}
+
+fn num_row(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui) -> egui::Response) {
+    ui.horizontal(|ui| {
+        add(ui);
+        ui.label(RichText::new(label).size(12.0));
+    });
+}
+
+fn action_box(ui: &mut egui::Ui, label: &str, value: &mut String, options: &[&str]) {
+    egui::ComboBox::from_label(label)
+        .selected_text(value.as_str())
+        .show_ui(ui, |ui| {
+            for o in options {
+                ui.selectable_value(value, o.to_string(), *o);
+            }
+        });
 }
