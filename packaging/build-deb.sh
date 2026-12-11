@@ -9,7 +9,7 @@ trap 'rm -r "$ROOT"' EXIT
 install -Dm755 target/release/agent-control-centre "$ROOT/usr/bin/agent-control-centre"
 install -Dm755 target/release/acc "$ROOT/usr/bin/acc"
 install -Dm644 packaging/agent-control-centre.desktop "$ROOT/usr/share/applications/agent-control-centre.desktop"
-install -Dm644 LICENSE "$ROOT/usr/share/doc/agent-control-centre/copyright"
+install -Dm644 LICENSE.md "$ROOT/usr/share/doc/agent-control-centre/copyright"
 mkdir -p "$ROOT/DEBIAN"
 cat > "$ROOT/DEBIAN/control" <<EOF
 Package: agent-control-centre
