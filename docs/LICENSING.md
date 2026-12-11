@@ -39,8 +39,9 @@ The output is one line, `ACC1-<payload>.<signature>`. Email it to the buyer. The
 Settings > Licence or run `acc license activate <key>`. Check any key with
 `license_tool -- check <public hex> <key>`.
 
-Lemon Squeezy, Paddle and Gumroad can all send a key you generate. The simplest flow is manual
-issuing for the first sales, then a small webhook script that runs `issue` on each order.
+The storefront is Paddle (merchant of record, pays out to Payoneer). Paddle does not know about
+`ACC1-` keys, so for the first sales issue each key by hand from the order email, then add a small
+webhook script that runs `issue` on each `transaction.completed` event and emails the key.
 
 ## What a key holds
 

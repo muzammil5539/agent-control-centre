@@ -45,8 +45,11 @@ Start with a launch discount (first 100 buyers at $29) to get early reviews.
 5. **Product Hunt** once there are 20+ stars and two testimonials.
 6. Short screen recordings on X / LinkedIn: "my agent asked to `rm -rf`, my phone buzzed".
 
-Storefront: Lemon Squeezy or Paddle (they handle VAT and act as merchant of record, which matters
-when selling from Pakistan, where Stripe is not directly available). Gumroad works for a first test.
+Storefront: **Paddle** as merchant of record (handles VAT and sales tax worldwide; Stripe is not
+available to sellers in Pakistan). Paddle pays out to Payoneer, which the maintainer already uses.
+Lemon Squeezy is out: it stopped new sign-ups on 16 November 2026 and shuts down on 31 March 2027.
+Gumroad pays Pakistan only to a local PKR bank account, not Payoneer. Fallback if Paddle declines
+the account: Freemius (3.8% + $0.50 plus gateway fees, also pays to Payoneer).
 
 ## The licence question
 
