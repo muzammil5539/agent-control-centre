@@ -102,6 +102,26 @@ pub fn gate_applies(gate: &str, tool: &str) -> bool {
     }
 }
 
+/// The protected path a Claude Code tool call names, when Protected files (Pro) is on.
+pub fn protected_hit(v: &Value, patterns: &[String]) -> Option<String> {
+    if !crate::license::current().pro() {
+        return None;
+    }
+    let input = v.get("tool_input").cloned().unwrap_or(Value::Null);
+    let cwd = v.get("cwd").and_then(Value::as_str).unwrap_or("");
+    crate::protect::hit(
+        &crate::protect::with_own_folder(patterns),
+        &crate::protect::tool_paths(&input),
+        cwd,
+    )
+}
+
+/// The hook answer that stops a tool call on a protected file.
+pub fn deny_json(path: &str) -> Value {
+    json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+        "permissionDecisionReason": format!("{path} is a protected file in Agent Control Centre. Agents can't read or change it; the user can edit the list in Settings > Protected files.")}})
+}
+
 /// Full text of the action awaiting approval (what the user must see before saying yes).
 pub fn describe(v: &Value) -> String {
     let tool = v.get("tool_name").and_then(Value::as_str).unwrap_or("tool");
@@ -433,9 +453,21 @@ pub fn main() {
                 post(&u);
             }
             let tool = v.get("tool_name").and_then(Value::as_str).unwrap_or("");
-            if v.get("hook_event_name").and_then(Value::as_str) == Some("PreToolUse")
-                && gate_applies(&gate, tool)
-            {
+            let pre = v.get("hook_event_name").and_then(Value::as_str) == Some("PreToolUse");
+            // Protected files (Pro): denied whatever the gate, before anyone is asked, and even
+            // when the HUD isn't running.
+            if pre && let Some(path) = protected_hit(&v, &cfg.protected_paths) {
+                let mut ask = json!({"event": "approval.required", "agent_id": e["agent_id"], "name": e["name"],
+                    "approval_id": format!("{}-blocked-{}", e["agent_id"].as_str().unwrap_or("claude"), crate::store::now_secs()),
+                    "detail": format!("{} [protected: {path}]", describe(&v)), "expires_in": 5});
+                if let Some(w) = e.get("workspace") {
+                    ask["workspace"] = w.clone();
+                }
+                post(&ask); // the HUD records and denies it; it never shows as a question
+                println!("{}", deny_json(&path));
+                return;
+            }
+            if pre && gate_applies(&gate, tool) {
                 let (id, name) = (
                     e["agent_id"].as_str().unwrap_or("claude"),
                     e["name"].as_str(),

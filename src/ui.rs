@@ -1,6 +1,8 @@
 //! The window: header, nine tabs, compact mode. Reads the store, queues actions, applies them after drawing.
 use crate::theme::{self, ACCENT, BORDER, CARD, DANGER, DIM, FG, MUTED, WELL};
 use crate::{level, shell};
+
+mod pro;
 use acc_core::config::Config;
 use acc_core::procs::{self, CAN_PAUSE, Procs, Sig, Spec, Wake};
 use acc_core::store::{
@@ -977,6 +979,7 @@ impl App {
         let now = now_secs();
         for ap in s.approvals.iter().rev().filter(|a| !a.pending()).take(100) {
             let (label, col) = match ap.status() {
+                "denied" if ap.blocked.is_some() => ("blocked: protected file", DANGER),
                 "approved" if ap.auto => ("allowed by rule", ACCENT),
                 "approved" => ("approved", ACCENT),
                 "denied" => ("denied", DANGER),
@@ -1614,6 +1617,8 @@ impl App {
             }
             None => {}
         }
+
+        pro::protected_files(ui, cfg, status.pro());
 
         section(ui, "WEBHOOKS (PRO)", DIM);
         dim(

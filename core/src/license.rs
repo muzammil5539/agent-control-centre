@@ -81,13 +81,13 @@ impl Status {
                 }
             ),
             Status::Trial { days_left } => format!("Pro trial: {days_left} days left"),
-            Status::Free => "Free plan: webhooks and audit export need Pro".into(),
+            Status::Free => "Free plan: Pro features are off".into(),
             Status::Expired(l) => format!(
-                "Licence for {} has expired: webhooks and audit export are paused",
+                "Licence for {} has expired: Pro features are paused",
                 l.email
             ),
             Status::Revoked(l) => format!(
-                "The licence for {} was cancelled or refunded: webhooks and audit export are paused",
+                "The licence for {} was cancelled or refunded: Pro features are paused",
                 l.email
             ),
         }

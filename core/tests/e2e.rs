@@ -183,5 +183,37 @@ fn three_agents_approval_disconnect_restart() {
             .any(|x| x.name == "Agent A" && x.status == Status::Done)
     );
     assert!(again.problems.is_empty(), "{:?}", again.problems);
+
+    // Protected files: a Claude Code hook for reading .env is denied at once, whatever the gate,
+    // and the HUD records it as blocked without asking anyone.
+    let hook = |payload: &str| {
+        use std::io::Write;
+        let mut p = acc(&["hook", "--gate", "off"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        p.stdin
+            .take()
+            .unwrap()
+            .write_all(payload.as_bytes())
+            .unwrap();
+        String::from_utf8(p.wait_with_output().unwrap().stdout).unwrap()
+    };
+    let out = hook(
+        r#"{"hook_event_name":"PreToolUse","session_id":"s1abcdef","cwd":"/w/app","tool_name":"Read","tool_input":{"file_path":"/w/app/.env"}}"#,
+    );
+    assert!(
+        out.contains(r#""permissionDecision":"deny""#) && out.contains("/w/app/.env"),
+        "{out}"
+    );
+    wait_for("blocked request", || {
+        locked().approvals.iter().any(|x| x.blocked.is_some())
+    });
+    assert_eq!(locked().pending_approvals().count(), 0);
+    let ok = hook(
+        r#"{"hook_event_name":"PreToolUse","session_id":"s1abcdef","cwd":"/w/app","tool_name":"Read","tool_input":{"file_path":"/w/app/src/main.rs"}}"#,
+    );
+    assert!(ok.trim().is_empty(), "{ok}"); // ordinary files are untouched
     let _ = std::fs::remove_dir_all(&dir);
 }

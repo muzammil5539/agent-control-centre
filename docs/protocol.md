@@ -130,6 +130,8 @@ State rules (`next_status` in `core/src/store.rs`, tested for every status and e
 3. Poll `GET /api/v1/approvals/<approval_id>` until it is no longer `pending`. Check that `action_hash`
    is the hash of what you sent (FNV-1a 64 of `detail`, hex) before acting on the answer.
 4. `approved` or `denied` is the user's decision. `expired` means nobody answered: treat it as **not approved**.
+   With Protected files (Pro) on, a request whose `detail` names a protected path (in the agent's `workspace`) is
+   `denied` at once, before anyone sees it, and is recorded as `approval.blocked`.
    A timeout never approves.
 
 `acc ask` does steps 1–4 for you: exit code 0 approved, 1 denied, 2 unanswered.

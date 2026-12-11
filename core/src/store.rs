@@ -393,6 +393,8 @@ pub struct Approval {
     pub choice: Option<String>,
     pub expired: bool,
     pub auto: bool, // approved by one of the user's allow rules
+    /// Denied before anyone was asked: it names a protected file (Pro). Can't be approved.
+    pub blocked: Option<String>,
 }
 
 impl Approval {
@@ -834,6 +836,7 @@ impl Store {
         let detail = clip(e.detail.unwrap_or_default(), 4000);
         let approval_id = e.approval_id.clone().unwrap_or_else(|| id.clone());
         let mut auto = false;
+        let mut blocked = None;
         if kind == "approval.required" {
             let hash = action_hash(&detail);
             if let Some(x) = self
@@ -849,7 +852,9 @@ impl Store {
                 self.record(&id, &n, "approval.superseded", &d);
             }
             self.approvals.retain(|x| x.id != approval_id);
-            auto = e.options.is_empty()
+            blocked = self.protected(&detail, e.workspace.as_deref().unwrap_or(""), &e.agent_id);
+            auto = blocked.is_none()
+                && e.options.is_empty()
                 && risk(&detail) < Risk::High
                 && self.cfg.allow_patterns.iter().any(|p| glob(p, &detail));
         }
@@ -859,7 +864,7 @@ impl Store {
             .entry(id.clone())
             .or_insert_with(|| Agent::new(&id, Source::Api));
         let (old, was_lost) = (a.status, a.conn == Conn::Lost);
-        let new = if auto {
+        let new = if auto || blocked.is_some() {
             old
         } else {
             next_status(old, kind, pending)
@@ -960,17 +965,41 @@ impl Store {
                 options: e.options.into_iter().take(8).map(|o| clip(o, 60)).collect(),
                 created: Instant::now(),
                 created_ts: now_secs(),
-                decided_ts: if auto { now_secs() } else { 0 },
+                decided_ts: if auto || blocked.is_some() {
+                    now_secs()
+                } else {
+                    0
+                },
                 ttl: Duration::from_secs(
                     e.expires_in.unwrap_or(APPROVAL_TTL).clamp(5, 86_400) as u64
                 ),
-                answer: auto.then_some(true),
+                answer: if blocked.is_some() {
+                    Some(false)
+                } else {
+                    auto.then_some(true)
+                },
                 choice: None,
                 expired: false,
                 auto,
+                blocked: blocked.clone(),
             });
             if let Some(a) = self.agents.get_mut(&id) {
-                a.approval = auto.then_some(true);
+                a.approval = if blocked.is_some() {
+                    Some(false)
+                } else {
+                    auto.then_some(true)
+                };
+            }
+            if let Some(path) = &blocked {
+                self.record(&id, &name, "approval.blocked", &detail);
+                self.notify(
+                    &id,
+                    format!("{name} was stopped from touching a protected file"),
+                    path.clone(),
+                    Severity::Warning,
+                );
+                self.dirty = true;
+                return Ok(());
             }
         }
         if kind == "file.changed"
@@ -1203,6 +1232,25 @@ impl Store {
         self.decide(approval_id, Err(option.into()));
     }
 
+    /// The protected path an action names, if Protected files (Pro) is on and one matches.
+    fn protected(&self, detail: &str, workspace: &str, agent_id: &str) -> Option<String> {
+        if !crate::license::current().pro() {
+            return None;
+        }
+        let ws = if workspace.is_empty() {
+            self.agents
+                .get(agent_id)
+                .map_or("", |a| a.workspace.as_str())
+        } else {
+            workspace
+        };
+        crate::protect::hit(
+            &crate::protect::with_own_folder(&self.cfg.protected_paths),
+            &crate::protect::words(detail),
+            ws,
+        )
+    }
+
     pub fn pending_approvals(&self) -> impl Iterator<Item = &Approval> {
         self.approvals.iter().filter(|x| x.pending())
     }
@@ -1404,6 +1452,35 @@ mod tests {
         s.apply(ev("agent.completed", "a")).unwrap();
         assert_eq!((notices(&mut s), s.agents["a"].progress), (1, 100));
         assert_eq!(s.apply(ev("bogus", "a")), Err(Error::UnknownEvent));
+    }
+
+    #[test]
+    fn protected_files_are_denied_before_anyone_is_asked() {
+        let mut s = Store::default();
+        s.cfg.allow_patterns = vec!["$ cat *".into()]; // an allow rule must not let it through either
+        s.apply(Event {
+            workspace: Some("/w/app".into()),
+            ..ev("agent.started", "a")
+        })
+        .unwrap();
+        notices(&mut s);
+        s.apply(ask("a", "r1", "$ cat .env")).unwrap();
+        let ap = &s.approvals[0];
+        assert_eq!(
+            (ap.status(), ap.blocked.as_deref(), ap.pending()),
+            ("denied", Some("/w/app/.env"), false)
+        );
+        assert_eq!(s.agents["a"].status, Status::Running); // never waits on the user
+        assert_eq!(s.agents["a"].approval, Some(false));
+        assert_eq!(s.outbox[0].severity, Severity::Warning);
+        assert!(s.history.iter().any(|h| h.event == "approval.blocked"));
+        s.answer("r1", true); // a click on Approve can't undo it
+        assert_eq!(s.approvals[0].status(), "denied");
+        s.apply(ask("a", "r2", "$ cat .env.example")).unwrap();
+        assert_eq!(s.approvals[1].status(), "approved"); // exceptions and allow rules still work
+        s.cfg.protected_paths.clear();
+        s.apply(ask("a", "r3", "$ cat src/.env")).unwrap();
+        assert!(s.approvals[2].blocked.is_none()); // an empty list turns it off
     }
 
     #[test]
