@@ -1,4 +1,4 @@
-//! Visual design system (from ui-ux-pro-max: dark slate + green accent, Fira Sans / Fira Code).
+//! Visual design system: dark slate + green accent, Fira Sans / Fira Code, Phosphor icons.
 use eframe::egui::{
     self, Color32, FontData, FontDefinitions, FontFamily, FontId, TextStyle, Visuals,
 };
@@ -14,8 +14,32 @@ pub const DIM: Color32 = Color32::from_rgb(0x94, 0xA3, 0xB8);
 pub const ACCENT: Color32 = Color32::from_rgb(0x22, 0xC5, 0x5E);
 pub const DANGER: Color32 = Color32::from_rgb(0xEF, 0x44, 0x44);
 
+pub const SIDEBAR: Color32 = Color32::from_rgb(0x0C, 0x13, 0x24);
+
+/// Phosphor icon glyphs (assets/fonts/Phosphor-icons.ttf holds only these).
+pub mod icon {
+    pub const AGENTS: &str = "\u{E762}"; // robot
+    pub const ACTIVITY: &str = "\u{E000}"; // pulse
+    pub const RUN: &str = "\u{E3FE}"; // rocket launch
+    pub const SYSTEM: &str = "\u{E628}"; // gauge
+    pub const SETTINGS: &str = "\u{E272}"; // gear six
+    pub const PIN: &str = "\u{E3E2}";
+    pub const UNPIN: &str = "\u{E3E4}";
+    pub const SHRINK: &str = "\u{E09E}";
+    pub const EXPAND: &str = "\u{E0A6}";
+    pub const FOLDER: &str = "\u{E256}";
+    pub const CLOSE: &str = "\u{E4F6}";
+    pub const OK: &str = "\u{E184}";
+    pub const TRASH: &str = "\u{E4A6}";
+    pub const OPEN: &str = "\u{E5DE}";
+}
+
 pub fn semibold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("semibold".into()))
+}
+
+pub fn icons(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name("icons".into()))
 }
 
 pub fn apply(ctx: &egui::Context) {
@@ -32,6 +56,10 @@ pub fn apply(ctx: &egui::Context) {
         (
             "firacode",
             &include_bytes!("../assets/fonts/FiraCode.ttf")[..],
+        ),
+        (
+            "phosphor",
+            &include_bytes!("../assets/fonts/Phosphor-icons.ttf")[..],
         ),
     ] {
         f.font_data
@@ -50,6 +78,8 @@ pub fn apply(ctx: &egui::Context) {
         FontFamily::Name("semibold".into()),
         vec!["firasb".into(), "fira".into()],
     );
+    f.families
+        .insert(FontFamily::Name("icons".into()), vec!["phosphor".into()]);
     ctx.set_fonts(f);
 
     ctx.global_style_mut(|s| {

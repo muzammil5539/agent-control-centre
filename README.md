@@ -16,6 +16,10 @@ Runs on **Linux** and **Windows**.
 |---|---|---|
 | ![](docs/activity.png) | ![](docs/alerts.png) | ![](docs/workspaces.png) |
 
+On a wider window the sections move into a sidebar:
+
+![](docs/wide.png)
+
 Compact mode, and an agent launched from the HUD with its output:
 
 ![](docs/compact.png)
@@ -36,16 +40,21 @@ Compact mode, and an agent launched from the HUD with its output:
   agent, kind, severity, time, workspace and text. The agent list itself is restored after a restart, with
   anything that was mid-run marked "lost contact" until it reports again.
 - **Live agent board**: status, task, progress, heartbeat age. Anything needing you floats to the top.
+- **Five sections, each with its own pages**: *Agents* (Board, Approvals), *Activity* (Feed, Alerts),
+  *Run* (Launch, Queue), *System* (Resources, Workspaces) and *Settings* (General, Alerts, Approvals, Pro,
+  Data). A narrow window shows them as a tab bar with the pages underneath; from 600 px wide they move into a
+  sidebar. Badges count waiting approvals and queued tasks. **Ctrl+1** to **Ctrl+5** open a section,
+  **Ctrl+Tab** / **Ctrl+Shift+Tab** move between its pages.
 - **System tray + global hotkey.** The HUD lives in your tray: closing the window hides it (agents,
   notifications and approvals keep working), **Ctrl+Alt+A** shows/hides it from anywhere (change it in
   Settings or with `ACC_HOTKEY`), the tray menu has Show/Hide, Pin on top and Quit,
   and on Linux the tray icon turns amber with a tooltip while approvals are waiting.
-- **Native notifications** with severity (info / warning / critical), a notification history (*Alerts* tab),
+- **Native notifications** with severity (info / warning / critical), a notification history (*Activity > Alerts*),
   snooze, per-agent mute and a minimum severity. Approvals and failures always get through.
 - **Compact mode**: one click shrinks the window to the four counters and the request that is waiting.
 - **Workspaces and resources**: which agents share a directory, its git branch and uncommitted files,
   an alert when two agents change the same file, machine CPU / RAM, and tokens and cost that agents report.
-- **Launch agents** from the *Launch* tab (any shell command), or queue them (*Tasks* tab) to run a few at a
+- **Launch agents** from *Run > Launch* (any shell command), or queue them (*Run > Queue*) to run a few at a
   time. Output streams into the card, with a full scrollable log, and finished agents can be restarted;
   the child can report progress via `acc emit ... $ACC_AGENT_ID` or gate actions with `acc ask`.
 - **Pause / Resume / Stop** managed agents and reporting agents that supply a `pid` (Linux: real
@@ -63,7 +72,7 @@ Compact mode, and an agent launched from the HUD with its output:
   keys or this app's own folder, even if you click Approve by mistake. A Claude Code tool call that names one is
   denied at once by `acc hook` (with any gate, even when the HUD is closed), and an approval request from any other
   agent is denied before it reaches you. Shell commands are checked word by word, so `cat .env` is caught but a
-  path built at run time is not: treat it as a guard rail, not a sandbox. Edit the list in Settings > Protected files.
+  path built at run time is not: treat it as a guard rail, not a sandbox. Edit the list in Settings > Pro > Protected files.
 - **Budget caps and stuck agents that act** *(Pro)*. Past a dollar or token budget, or after a set number of
   minutes with no progress, an agent can be paused, stopped or (for agents you launched) restarted, not just
   alerted on. A held agent's tool calls and approval requests are denied, and its process is paused or stopped when
@@ -80,17 +89,24 @@ Compact mode, and an agent launched from the HUD with its output:
   failed, approvals and what it cost. Quiet days send nothing. Agent names and failure messages go only to webhooks
   with details on. `acc digest` prints the same summary in a terminal (`--send` posts it).
 - **Scheduled agents** *(Pro)*. Start a command at a set time, on the days you pick, or every N minutes, from
-  Settings > Scheduled agents. Runs go through the launch queue, so `max_parallel` still applies, and a run is
+  Settings > Pro > Scheduled agents. Runs go through the launch queue, so `max_parallel` still applies, and a run is
   skipped while the last one is still going. Times missed while the HUD was closed are skipped, not caught up.
 - **File locks** *(Pro)*. One agent at a time per file. When Claude Code goes to edit a file another agent is
   changing, the hook refuses the edit and tells it to work on something else for now. A lock lapses when its agent
   finishes, is lost, or leaves the file alone for `lock_mins`. Other agents hold a file by reporting `file.changed`
   or asking `POST /locks`.
 - **Cost reports** *(Pro)*. What your agents spent by project, model, agent and day, and what this month is on
-  pace to cost. Settings shows the last 7, 30 or 90 days with a CSV export; `acc report --days 30` prints it in a
+  pace to cost. Settings > Pro > Cost report shows the last 7, 30 or 90 days; its CSV export saves to your export
+  folder or a Save as box, like the other exports; `acc report --days 30` prints it in a
   terminal (`--format csv|json`, `--out FILE`). Claude Code sessions are split by model through the hook.
 - **Audit log export** *(Pro)*. Every approval, denial, automatic approval, answer and control as CSV or JSON with
-  its risk level: `acc audit --since 30 --format csv --out audit.csv`, or one button in Settings.
+  its risk level: `acc audit --since 30 --format csv --out audit.csv`, or one button in *Settings > Data*.
+- **Exports go where you choose.** *Settings > Data* has the export folder (pick it with the folder button or
+  type one) and, on by default, *Ask where to save each time*, which opens your system's Save as box in that
+  folder. Turn it off to save straight to the folder. From a terminal: `acc export --out report.json` and
+  `acc audit --out audit.csv` (missing folders are created).
+
+  ![Settings > Data](docs/settings-data.png)
 - **Auto-detect** agent CLIs already running (Claude Code, Codex, Gemini CLI, Aider, OpenCode, Goose,
   Cursor Agent, LangGraph, CrewAI) with CPU/memory, and control them too. Best-effort name matching.
 
@@ -138,15 +154,15 @@ alert straight to the link you paste.
 - **Anything else** (Zapier, Make, n8n, your own server): any https address that accepts a JSON POST of
   `{"source","agent_id","title","body","severity","ts"}`.
 
-**2. Add it in the HUD.** Open the **Settings** tab and scroll to **WEBHOOKS (PRO)**. Pick the kind
+**2. Add it in the HUD.** Open **Settings > Pro** and find **WEBHOOKS**. Pick the kind
 (Slack, Discord, Ntfy or Json), paste the link, click **Send test** and check that the test alert arrives,
 then click **Add webhook**. Addresses must start with `https://` (plain `http://` only to this computer).
 
 Each webhook you add gets a row where you can:
 
-- untick it to pause it, or click **Remove**;
+- switch it off to pause it, or click the bin icon to remove it;
 - choose the lowest severity it sends: `info`, `warning` (the default) or `critical`;
-- tick **details** to include the action text. It is off by default, so commands and file paths stay on your
+- tick **Include details** to include the action text. It is off by default, so commands and file paths stay on your
   computer and only the alert's title is sent.
 
 **3. Test from a terminal** (optional). `acc webhook-test URL --kind slack` (or `discord`, `ntfy`, `json`;
@@ -160,7 +176,7 @@ default `json`) sends the same sample alert and prints `delivered` or the error.
 | `warning` | An agent is over budget, keeps failing (3 errors in a row), stops responding, runs longer than your limit, or reports that it needs attention; two agents change the same file; an agent process uses more CPU or memory than your limit; a queued task can't start |
 | `info` | An agent finishes |
 
-Set the budget, run-time, CPU and memory limits under **ALERTS (0 = OFF)** in the same tab; each is off until
+Set the budget, run-time, CPU and memory limits in **Settings > Alerts** (0 turns a limit off); each is off until
 you set it. An alert that your notification settings keep quiet (below *Show notifications from*, snoozed, or
 a muted agent) is not sent either; critical ones always are.
 
@@ -190,7 +206,7 @@ Everything above is free except the items marked *Pro*:
 | Audit log export | Every decision as CSV or JSON |
 
 Official release builds include a 14-day Pro trial; after it, the app keeps working on the Free plan.
-A licence key (`acc license activate ACC1-…` or Settings > Licence) is checked offline: nothing phones home.
+A licence key (`acc license activate ACC1-…` or Settings > Pro) is checked offline: nothing phones home.
 Building from source gives the community edition with every feature on. See [docs/LICENSING.md](docs/LICENSING.md).
 
 ![Pro settings](docs/settings-pro.png)
@@ -244,7 +260,7 @@ Read back: `GET /agents`, `GET /agents/<id>`, `GET /approvals` (pending) and
 
 ## Configuration
 
-Everything is optional. Settings you change in the *Settings* tab are written to `config.json` in the data
+Everything is optional. Settings you change in *Settings* are written to `config.json` in the data
 directory (`~/.local/share/agent-control-centre/` on Linux, `%APPDATA%\agent-control-centre\` on Windows),
 next to the token, history, notification history, agent list, window state and `acc.log` (structured,
 one JSON object per line). A broken `config.json` falls back to defaults and the HUD says why.
@@ -265,10 +281,11 @@ one JSON object per line). A broken `config.json` falls back to defaults and the
 | `allow_patterns` | `[]` | Actions approved without asking (`*` wildcard). Never high-risk ones, and never a command chained with `&&`, `;`, `\|` or `>` unless the rule spells that out. |
 | `deny_patterns` | `[]` | Pro: actions refused before anyone is asked (`*` wildcard), whatever the gate. Win over allow rules. |
 | `file_locks`, `lock_mins` | `false`, `10` | Pro: refuse an agent's edit to a file another agent is changing; a lock lapses after this many quiet minutes. |
-| `protected_paths` | secrets and keys (see Settings) | Paths agents may never read or change. A pattern with `/` or `~` matches the full path, one without matches the file name in any folder, `!` makes an exception, `*` matches anything. Empty = off (the app's own folder stays protected). Pro. |
+| `protected_paths` | secrets and keys (see Settings > Pro) | Paths agents may never read or change. A pattern with `/` or `~` matches the full path, one without matches the file name in any folder, `!` makes an exception, `*` matches anything. Empty = off (the app's own folder stays protected). Pro. |
 | `require_registration` | `false` | Only accept agents that called `POST /register`. |
 | `schedules` | `[]` | Pro: commands to start at set times. Each has `name`, `cmd`, `dir`, `time` (`"HH:MM"`, local), `every_mins` (0 = once a day at `time`), `days` (0 = Monday … 6 = Sunday, empty = every day), `skip_if_running` and `enabled`. |
 | `rate_limit`, `max_parallel` | `300`, `2` | API requests per second; queued launches running at once. |
+| `export_dir`, `ask_export_path` | `""`, `true` | Export folder (empty: `exports` in the data directory) and whether a Save as box opens there for each export. |
 | `token_prices` | `{}` | Per-model prices in USD per million tokens, overriding the built-in table: `{"claude-opus-5-5": {"input": 4, "output": 20, "cache_write": 5, "cache_read": 0.2}}`. Longest matching prefix wins. |
 | `webhooks` | `[]` | `[{"url": "https://ntfy.sh/my-topic", "kind": "ntfy", "min_severity": "warning", "include_details": false, "enabled": true}]`. Kinds: `slack`, `discord`, `ntfy`, `json`. https only (http only to localhost). Pro. |
 
@@ -280,7 +297,7 @@ one JSON object per line). A broken `config.json` falls back to defaults and the
   your data directory (owner-readable). Don't expose the port.
   The API reports state; it never starts processes. Only you can, from the Launch tab.
 - Tray: Linux needs a StatusNotifier host (KDE, Cinnamon, XFCE and others have one; GNOME needs the AppIndicator
-  extension). If there is no tray, closing the window quits instead of hiding, and the Settings tab says so.
+  extension). If there is no tray, closing the window quits instead of hiding, and *Settings > General* says so.
 - Global hotkey: X11 and Windows only. On Wayland it is reported as unavailable (use the tray).
   Windows tray tooltip/icon do not change for pending approvals yet.
 - Detection is name-based and can miss or mislabel unusual setups.

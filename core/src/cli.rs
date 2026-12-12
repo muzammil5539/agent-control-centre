@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use std::{
     io::{Read, Write},
     net::{TcpStream, ToSocketAddrs},
+    path::Path,
     time::Duration,
 };
 
@@ -494,7 +495,7 @@ const USAGE: &str = "usage: acc emit <event> <agent_id> [--name N] [--task T] [-
        acc run [--name N] -- command [args…]   (run any command as a monitored agent)
        acc hook [--gate off|bash|mutating|all] [--timeout S]   (reads a Claude Code hook payload on stdin)
        acc install-hooks [--gate G] [--timeout S] [--uninstall] [--settings FILE]   (Claude Code settings.json)
-       acc status | acc export   (print agents / a diagnostic report as JSON)
+       acc status | acc export [--out FILE]   (print agents / a diagnostic report as JSON)
        acc token   (print the path of the API token file)
        acc audit [--since DAYS] [--format csv|json] [--out FILE]   (approvals, answers and controls; Pro)
        acc digest [--hours N] [--send]   (summary of the last N hours, default 24; --send posts it to your webhooks; Pro)
@@ -697,7 +698,19 @@ pub fn main() {
                 },
                 "",
             ) {
-                Some((200, b)) => println!("{}", b.trim()),
+                Some((200, b)) => match flag(&args, "--out").filter(|_| cmd == "export") {
+                    Some(path) => {
+                        if let Err(e) = crate::config::write_export(
+                            Path::new(&path),
+                            &format!("{}\n", b.trim()),
+                        ) {
+                            eprintln!("acc export: cannot write {e}");
+                            std::process::exit(1);
+                        }
+                        eprintln!("report written to {path}");
+                    }
+                    None => println!("{}", b.trim()),
+                },
                 _ => {
                     eprintln!("no answer: is the HUD running?");
                     std::process::exit(1);
@@ -748,13 +761,13 @@ fn audit(args: &[String]) -> i32 {
         }
     };
     match flag(args, "--out") {
-        Some(path) => match std::fs::write(&path, body) {
-            Ok(()) => {
+        Some(path) => match crate::config::write_export(Path::new(&path), &body) {
+            Ok(_) => {
                 eprintln!("{} entries written to {path}", rows.len());
                 0
             }
             Err(e) => {
-                eprintln!("acc audit: cannot write {path}: {e}");
+                eprintln!("acc audit: cannot write {e}");
                 1
             }
         },
