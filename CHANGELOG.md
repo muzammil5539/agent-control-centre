@@ -14,6 +14,11 @@
 - **Webhooks (Pro).** Notifications to Slack, Discord, ntfy or any JSON endpoint, with a minimum severity
   per webhook. Details (commands, paths) are only sent when you tick "details". https only.
   `acc webhook-test URL [--kind …]` and a Send test button in Settings.
+- **Protected files (Pro).** Agents can't read or change `~/.ssh`, cloud credentials, `.env` files,
+  private keys or the app's own folder. `acc hook` denies a Claude Code tool call that names one, with
+  any gate and even when the HUD is closed; the HUD denies matching approval requests from other agents
+  before they reach you, so a mistaken Approve can't let them through. `protected_paths` in
+  `config.json` or Settings > Protected files; recorded as `approval.blocked` in history and the audit export.
 - **Audit export (Pro).** `acc audit [--since DAYS] [--format csv|json] [--out FILE]` and a button in
   Settings: every approval, denial, automatic approval, answer and control with its risk level.
   CSV cells that would run as spreadsheet formulas are escaped.
