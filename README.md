@@ -79,6 +79,9 @@ Compact mode, and an agent launched from the HUD with its output:
 - **Daily digest** *(Pro)*. Once a day, at an hour you pick, one message to your webhooks with what ran, what
   failed, approvals and what it cost. Quiet days send nothing. Agent names and failure messages go only to webhooks
   with details on. `acc digest` prints the same summary in a terminal (`--send` posts it).
+- **Scheduled agents** *(Pro)*. Start a command at a set time, on the days you pick, or every N minutes, from
+  Settings > Scheduled agents. Runs go through the launch queue, so `max_parallel` still applies, and a run is
+  skipped while the last one is still going. Times missed while the HUD was closed are skipped, not caught up.
 - **Audit log export** *(Pro)*. Every approval, denial, automatic approval, answer and control as CSV or JSON with
   its risk level: `acc audit --since 30 --format csv --out audit.csv`, or one button in Settings.
 - **Auto-detect** agent CLIs already running (Claude Code, Codex, Gemini CLI, Aider, OpenCode, Goose,
@@ -174,6 +177,7 @@ Everything above is free except the items marked *Pro*:
 | Deny rules and rule packs | Refuse dangerous commands before anyone is asked; ready-made sets |
 | Diff in the approval | See the lines a file edit changes before you approve it |
 | Daily digest | One summary a day to Slack, Discord or your phone |
+| Scheduled agents | Start commands at set times or every N minutes |
 | Audit log export | Every decision as CSV or JSON |
 
 Official release builds include a 14-day Pro trial; after it, the app keeps working on the Free plan.
@@ -253,6 +257,7 @@ one JSON object per line). A broken `config.json` falls back to defaults and the
 | `deny_patterns` | `[]` | Pro: actions refused before anyone is asked (`*` wildcard), whatever the gate. Win over allow rules. |
 | `protected_paths` | secrets and keys (see Settings) | Paths agents may never read or change. A pattern with `/` or `~` matches the full path, one without matches the file name in any folder, `!` makes an exception, `*` matches anything. Empty = off (the app's own folder stays protected). Pro. |
 | `require_registration` | `false` | Only accept agents that called `POST /register`. |
+| `schedules` | `[]` | Pro: commands to start at set times. Each has `name`, `cmd`, `dir`, `time` (`"HH:MM"`, local), `every_mins` (0 = once a day at `time`), `days` (0 = Monday … 6 = Sunday, empty = every day), `skip_if_running` and `enabled`. |
 | `rate_limit`, `max_parallel` | `300`, `2` | API requests per second; queued launches running at once. |
 | `token_prices` | `{}` | Per-model prices in USD per million tokens, overriding the built-in table: `{"claude-opus-5-5": {"input": 4, "output": 20, "cache_write": 5, "cache_read": 0.2}}`. Longest matching prefix wins. |
 | `webhooks` | `[]` | `[{"url": "https://ntfy.sh/my-topic", "kind": "ntfy", "min_severity": "warning", "include_details": false, "enabled": true}]`. Kinds: `slack`, `discord`, `ntfy`, `json`. https only (http only to localhost). Pro. |
