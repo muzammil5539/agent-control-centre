@@ -208,16 +208,6 @@ pub fn csv(r: &Report) -> String {
     out
 }
 
-/// Write the CSV to the exports folder in the data directory, like the audit export.
-pub fn export_to_file(r: &Report) -> Result<std::path::PathBuf, String> {
-    let data = crate::config::data_dir().ok_or("no data directory")?;
-    let dir = data.join("exports");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let file = dir.join(format!("costs-{}.csv", crate::store::now_secs()));
-    std::fs::write(&file, csv(r)).map_err(|e| e.to_string())?;
-    Ok(file)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
