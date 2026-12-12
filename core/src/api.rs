@@ -145,6 +145,27 @@ impl Api {
                     .collect();
                 (200, json!(list))
             }
+            ("GET", ["locks"]) => (
+                200,
+                s.live_locks()
+                    .into_iter()
+                    .map(|(path, l)| json!({"path": path, "agent_id": l.agent_id, "agent": l.agent, "ts": l.ts}))
+                    .collect(),
+            ),
+            ("POST", ["locks"]) => {
+                let v: Value = serde_json::from_str(body).unwrap_or(Value::Null);
+                let Some(id) = v["agent_id"].as_str().filter(|i| !i.is_empty()) else {
+                    return (400, json!({"error": "agent_id is required"}));
+                };
+                let paths: Vec<String> = v["paths"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(Value::as_str).take(50).map(String::from).collect())
+                    .unwrap_or_default();
+                match s.claim(id, &paths) {
+                    Ok(()) => (200, json!({"ok": true, "locks": s.locks_on()})),
+                    Err((path, holder)) => (409, json!({"error": "locked", "path": path, "held_by": holder})),
+                }
+            }
             ("GET", ["notifications"]) => (200, json!(s.notes)),
             ("GET", ["export"]) => (200, s.export()),
             _ => (404, json!({"error": "not found"})),

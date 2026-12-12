@@ -1633,6 +1633,8 @@ impl App {
 
         pro::automatic_actions(ui, cfg, status.pro());
         pro::protected_files(ui, cfg, status.pro());
+        let locks = self.store.lock().unwrap().live_locks();
+        pro::file_locks(ui, cfg, &locks, status.pro());
 
         section(ui, "WEBHOOKS (PRO)", DIM);
         dim(

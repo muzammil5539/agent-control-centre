@@ -254,5 +254,23 @@ fn three_agents_approval_disconnect_restart() {
             .any(|x| x.blocked.as_deref() == Some("deny rule *git push --force*"))
     });
     assert_eq!(locked().pending_approvals().count(), 0);
+
+    // File locks (Pro): a second Claude Code session can't edit a file the first one is changing.
+    c["file_locks"] = serde_json::json!(true);
+    std::fs::write(&cfg_file, c.to_string()).unwrap();
+    locked().cfg.file_locks = true;
+    let edit = |session: &str| {
+        hook(&format!(
+            r#"{{"hook_event_name":"PreToolUse","session_id":"{session}","cwd":"/w/app","tool_name":"Edit","tool_input":{{"file_path":"src/lib.rs","old_string":"a","new_string":"b"}}}}"#
+        ))
+    };
+    let first = edit("s1abcdef");
+    assert!(first.trim().is_empty(), "{first}");
+    let second = edit("s2zzzzzz");
+    assert!(
+        second.contains(r#""permissionDecision":"deny""#) && second.contains("/w/app/src/lib.rs"),
+        "{second}"
+    );
+    assert_eq!(locked().live_locks()[0].1.agent_id, "claude-s1abcdef");
     let _ = std::fs::remove_dir_all(&dir);
 }

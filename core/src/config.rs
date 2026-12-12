@@ -71,6 +71,10 @@ pub struct Config {
     pub allow_patterns: Vec<String>,
     /// Pro: requests matching these are denied before anyone is asked (`*` wildcard).
     pub deny_patterns: Vec<String>,
+    /// Pro: one agent at a time per file. Another agent's edit is refused while it is held.
+    pub file_locks: bool,
+    /// A lock lapses after this many minutes without the holder touching the file.
+    pub lock_mins: u32,
     /// Paths agents may never read or change (Pro). See `protect.rs` for the pattern rules.
     pub protected_paths: Vec<String>,
     /// Only accept events from ids handed out by POST /register.
@@ -115,6 +119,8 @@ impl Default for Config {
             digest_hour: 18,
             allow_patterns: vec![],
             deny_patterns: vec![],
+            file_locks: false,
+            lock_mins: 10,
             protected_paths: crate::protect::defaults(),
             require_registration: false,
             max_parallel: 2,
