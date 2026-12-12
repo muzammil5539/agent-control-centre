@@ -560,6 +560,8 @@ pub struct Store {
     files: HashMap<String, (String, u64)>, // path -> (agent id, when) for overlap detection
     /// File locks (Pro): path -> the agent changing it. See `claim`.
     pub locks: BTreeMap<String, Lock>,
+    /// Phone approvals (Pro): the code waiting to be sent to the bot, and until when it works.
+    pub phone_link: Option<(String, u64)>,
     seen_ids: VecDeque<String>,
     seq: u64,
     dir: Option<PathBuf>,

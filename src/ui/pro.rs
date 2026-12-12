@@ -718,3 +718,75 @@ pub fn undo_points(ui: &mut egui::Ui, cfg: &mut Config, workspaces: &[String], p
     );
     ui.data_mut(|d| d.insert_temp(id, (at, repos, confirm, msg)));
 }
+
+/// Phone approvals: answer requests from a Telegram bot of your own.
+pub fn phone_approvals(
+    ui: &mut egui::Ui,
+    cfg: &mut Config,
+    link: &mut Option<(String, u64)>,
+    pro: bool,
+) {
+    section(ui, "PHONE APPROVALS (PRO)", DIM);
+    ui.checkbox(
+        &mut cfg.phone_approvals,
+        "Send approval requests to Telegram and answer them there",
+    );
+    dim(
+        ui,
+        "Make a bot: in Telegram, message @BotFather, send /newbot, and paste the token it gives you here. \
+         The HUD checks the bot every few seconds while it runs, so nothing else is needed. The request \
+         text goes to Telegram, with keys and passwords taken out.",
+    );
+    ui.horizontal(|ui| {
+        dim(ui, "Bot token");
+        ui.add(
+            egui::TextEdit::singleline(&mut cfg.telegram_token)
+                .password(true)
+                .hint_text("123456:ABC…")
+                .desired_width(f32::INFINITY)
+                .font(egui::TextStyle::Monospace),
+        );
+    });
+    let now = acc_core::store::now_secs();
+    if cfg.telegram_chat != 0 {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Phone linked").color(ACCENT));
+            if button(ui, "Unlink", Kind::Ghost).clicked() {
+                cfg.telegram_chat = 0;
+            }
+        });
+    } else if let Some((code, until)) = link.as_ref().filter(|(_, u)| *u > now) {
+        ui.label(
+            RichText::new(format!(
+                "Send {code} to your bot in Telegram within {} minutes.",
+                (until - now).div_ceil(60)
+            ))
+            .color(FG)
+            .strong(),
+        );
+        if !cfg.phone_approvals || cfg.telegram_token.trim().is_empty() {
+            dim(
+                ui,
+                "Turn this on and add the token first, so the HUD can see the code arrive.",
+            );
+        }
+    } else if button(ui, "Link my phone", Kind::Primary).clicked() {
+        *link = Some(acc_core::phone::link_code());
+    }
+    ui.checkbox(
+        &mut cfg.phone_high_risk,
+        "Allow high-risk requests to be approved from the phone",
+    );
+    dim(
+        ui,
+        "Only taps from the linked chat count, each request can be answered once, and a request that \
+         changed or expired can't be approved.",
+    );
+    if !pro && cfg.phone_approvals {
+        ui.label(
+            RichText::new("Phone approvals are off until a Pro licence is active.")
+                .size(12.0)
+                .color(AMBER),
+        );
+    }
+}

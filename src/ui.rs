@@ -2333,6 +2333,14 @@ impl App {
             .filter(|w| !w.is_empty())
             .collect();
         pro_panel(ui, |ui| pro::undo_points(ui, cfg, &spaces, status.pro()));
+        let mut link = self.store.lock().unwrap().phone_link.clone();
+        let had = link.clone();
+        pro_panel(ui, |ui| {
+            pro::phone_approvals(ui, cfg, &mut link, status.pro())
+        });
+        if link != had {
+            self.store.lock().unwrap().phone_link = link;
+        }
 
         group(ui, "WEBHOOKS", |ui| {
             block(ui, |ui| {
