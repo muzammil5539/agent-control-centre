@@ -2273,6 +2273,9 @@ impl App {
             }
         });
 
+        // More Pro panels (src/ui/pro.rs: protected files, automatic actions) slot in here, each as its own
+        // group(ui, "TITLE", ..) between the licence and the webhooks.
+
         group(ui, "WEBHOOKS", |ui| {
             block(ui, |ui| {
                 dim(
