@@ -90,11 +90,43 @@ pub fn control(s: &mut Store, id: &str, sig: Sig) -> Result<(), Error> {
 }
 
 /// What is needed to start (or restart) a managed agent.
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug, Default)]
 pub struct Spec {
     pub name: String,
     pub cmd: String,
     pub dir: String,
+    /// Pro, queue only: wait for the task with this name to finish first; skipped if it failed.
+    pub after: String,
+    /// Pro, queue only: start it again this many times if it fails on its own.
+    pub retries: u32,
+    /// Pro, queue only: start only while total CPU use is below this percent (0 = any time).
+    pub idle_below: f32,
+}
+
+impl Spec {
+    /// The name it shows under: its name, or its command.
+    pub fn label(&self) -> &str {
+        if self.name.trim().is_empty() {
+            self.cmd.trim()
+        } else {
+            self.name.trim()
+        }
+    }
+
+    /// Whether it uses any of the Pro queue options.
+    pub fn smart(&self) -> bool {
+        !self.after.trim().is_empty() || self.retries > 0 || self.idle_below > 0.0
+    }
+}
+
+/// Why a queued task is not starting yet (Pro queue options), for the Tasks tab.
+pub fn waiting_for(spec: &Spec, ahead: &[&Spec], running: &[&str], cpu: f32) -> Option<String> {
+    let after = spec.after.trim();
+    if !after.is_empty() && (running.contains(&after) || ahead.iter().any(|s| s.label() == after)) {
+        return Some(format!("waiting for {after}"));
+    }
+    (spec.idle_below > 0.0 && cpu >= spec.idle_below)
+        .then(|| format!("waiting for CPU below {:.0}%", spec.idle_below))
 }
 
 #[derive(Default)]
@@ -102,6 +134,8 @@ pub struct Procs {
     children: Vec<(String, Child)>,
     specs: HashMap<String, Spec>,
     pub queue: VecDeque<Spec>, // waiting for a free slot (cfg.max_parallel)
+    /// How each task name last ended (true = success), for `after`.
+    pub last: HashMap<String, bool>,
     next: u32,
 }
 
@@ -193,12 +227,52 @@ impl Procs {
         self.specs.get(id)
     }
 
-    /// Start queued launches while there is a free slot.
+    /// Names of the managed agents running now.
+    pub fn running_names(&self) -> Vec<&str> {
+        self.children
+            .iter()
+            .filter_map(|(id, _)| self.specs.get(id).map(Spec::label))
+            .collect()
+    }
+
+    /// Start queued launches while there is a free slot. With Pro, a task waits for the one it
+    /// runs after and for an idle CPU, and later tasks that are ready go first.
     pub fn drain_queue(&mut self, store: &Arc<Mutex<Store>>, wake: &Wake) {
-        let max = store.lock().unwrap().cfg.max_parallel.max(1);
-        while self.children.len() < max
-            && let Some(spec) = self.queue.pop_front()
-        {
+        let (max, cpu) = {
+            let s = store.lock().unwrap();
+            (s.cfg.max_parallel.max(1), s.system.cpu)
+        };
+        let pro = crate::license::current().pro();
+        while self.children.len() < max {
+            let pick = if pro {
+                let running = self.running_names();
+                let queue: Vec<&Spec> = self.queue.iter().collect();
+                (0..queue.len())
+                    .find(|&i| waiting_for(queue[i], &queue[..i], &running, cpu).is_none())
+            } else {
+                (!self.queue.is_empty()).then_some(0)
+            };
+            let Some(i) = pick else { break };
+            let Some(spec) = self.queue.remove(i) else {
+                break;
+            };
+            let after = spec.after.trim();
+            if pro && !after.is_empty() && self.last.get(after) == Some(&false) {
+                let mut s = store.lock().unwrap();
+                s.record(
+                    "queue",
+                    spec.label(),
+                    "queue.skipped",
+                    &format!("{after} failed"),
+                );
+                s.notify(
+                    "queue",
+                    format!("Skipped {}", spec.label()),
+                    format!("It runs after {after}, which failed."),
+                    Severity::Warning,
+                );
+                continue;
+            }
             if let Err(e) = self.spawn(store, wake, &spec) {
                 store.lock().unwrap().notify(
                     "queue",
@@ -227,6 +301,7 @@ impl Procs {
                 name: sc.label().to_string(),
                 cmd: sc.cmd.trim().to_string(),
                 dir: sc.dir.trim().to_string(),
+                ..Default::default()
             };
             let busy = self.queue.contains(&spec)
                 || (sc.skip_if_running
@@ -288,6 +363,9 @@ impl Procs {
     /// Notice managed processes that exited on their own (or were stopped). True if any did.
     pub fn reap(&mut self, store: &mut Store) -> bool {
         let before = self.children.len();
+        let pro = crate::license::current().pro();
+        let (specs, last) = (&self.specs, &mut self.last);
+        let mut again = vec![];
         self.children.retain_mut(|(id, child)| {
             let Ok(Some(st)) = child.try_wait() else {
                 return true;
@@ -309,16 +387,32 @@ impl Procs {
                     if st.success() {
                         a.progress = 100;
                     }
-                    let sev = if st.success() {
+                    let mut sev = if st.success() {
                         Severity::Info
                     } else {
                         Severity::Critical
                     };
-                    notice = Some((
-                        format!("{} {}", a.name, a.status.label()),
-                        a.message.clone(),
-                        sev,
-                    ));
+                    let mut body = a.message.clone();
+                    if let Some(spec) = specs.get(id.as_str()) {
+                        last.insert(spec.label().to_string(), st.success());
+                        if pro && !st.success() && spec.retries > 0 {
+                            let left = spec.retries - 1;
+                            body = format!(
+                                "{body}. Trying again ({} left).",
+                                if left == 0 {
+                                    "no more tries".into()
+                                } else {
+                                    left.to_string()
+                                }
+                            );
+                            sev = Severity::Warning;
+                            again.push(Spec {
+                                retries: left,
+                                ..spec.clone()
+                            });
+                        }
+                    }
+                    notice = Some((format!("{} {}", a.name, a.status.label()), body, sev));
                 }
                 let (n, m) = (a.name.clone(), a.message.clone());
                 store.record(id, &n, "agent.exited", &m);
@@ -329,6 +423,10 @@ impl Procs {
             }
             false
         });
+        for spec in again.into_iter().rev() {
+            store.record("queue", spec.label(), "queue.retry", &spec.cmd);
+            self.queue.push_front(spec);
+        }
         self.children.len() != before
     }
 
@@ -611,6 +709,7 @@ mod tests {
             name: "".into(),
             cmd: "echo hello; echo --password hunter2; sleep 30".into(),
             dir: "".into(),
+            ..Default::default()
         };
         assert!(
             p.spawn(
@@ -680,6 +779,7 @@ mod tests {
                 name: n.into(),
                 cmd: "sleep 0.3".into(),
                 dir: "".into(),
+                ..Default::default()
             });
         }
         p.drain_queue(&store, &wake);
@@ -719,6 +819,79 @@ mod tests {
             events.iter().filter(|e| *e == "schedule.skipped").count(),
             2
         );
+        p.stop_all();
+    }
+
+    #[test]
+    fn queue_waits_for_dependencies_and_idle_cpu() {
+        let t = |name: &str, after: &str, idle: f32| Spec {
+            name: name.into(),
+            cmd: "true".into(),
+            after: after.into(),
+            idle_below: idle,
+            ..Default::default()
+        };
+        let (build, test) = (t("build", "", 0.0), t("test", "build", 0.0));
+        assert_eq!(
+            waiting_for(&test, &[&build], &[], 0.0).as_deref(),
+            Some("waiting for build")
+        );
+        assert_eq!(
+            waiting_for(&test, &[], &["build"], 0.0).as_deref(),
+            Some("waiting for build")
+        );
+        assert!(waiting_for(&test, &[], &[], 0.0).is_none());
+        let idle = t("index", "", 30.0);
+        assert!(waiting_for(&idle, &[], &[], 50.0).is_some());
+        assert!(waiting_for(&idle, &[], &[], 10.0).is_none());
+        assert!(idle.smart() && !build.smart());
+    }
+
+    #[test]
+    fn queue_runs_in_order_skips_after_a_failure_and_retries() {
+        let wake: Wake = Arc::new(|| {});
+        let store = Arc::new(Mutex::new(Store::default()));
+        store.lock().unwrap().cfg.max_parallel = 3;
+        let mut p = Procs::default();
+        let t = |name: &str, cmd: &str, after: &str, retries: u32| Spec {
+            name: name.into(),
+            cmd: cmd.into(),
+            after: after.into(),
+            retries,
+            ..Default::default()
+        };
+        p.queue.push_back(t("build", "exit 1", "", 1)); // fails, one retry
+        p.queue.push_back(t("test", "true", "build", 0)); // waits, then is skipped
+        p.queue.push_back(t("lint", "true", "", 0)); // free to go now
+        p.drain_queue(&store, &wake);
+        assert_eq!(p.running(), 2); // build and lint; test waits behind build
+        assert_eq!(p.queue[0].name, "test");
+        let settle = |p: &mut Procs| {
+            for _ in 0..100 {
+                p.reap(&mut store.lock().unwrap());
+                if p.running() == 0 {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        };
+        settle(&mut p);
+        assert_eq!(p.queue[0].name, "build"); // retry goes first
+        assert_eq!(p.queue[0].retries, 0);
+        p.drain_queue(&store, &wake);
+        settle(&mut p);
+        p.drain_queue(&store, &wake);
+        assert!(p.queue.is_empty() && p.running() == 0);
+        let events: Vec<String> = store
+            .lock()
+            .unwrap()
+            .history
+            .iter()
+            .map(|e| e.event.clone())
+            .collect();
+        assert!(events.contains(&"queue.retry".to_string()));
+        assert!(events.contains(&"queue.skipped".to_string()));
+        assert_eq!(p.last.get("build"), Some(&false));
         p.stop_all();
     }
 
