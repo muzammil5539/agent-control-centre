@@ -26,6 +26,8 @@ Compact mode, and an agent launched from the HUD with its output:
 
 ![](docs/managed-agent.png)
 
+**New here?** The [user guide](docs/user-guide/README.md) walks through install, set-up and every feature, free and Pro.
+
 ## What it does
 
 - **A harness over your coding agents.** Agents ask the HUD for permission and wait for *your* answer:
@@ -336,7 +338,7 @@ one JSON object per line). A broken `config.json` falls back to defaults and the
 - Global hotkey: X11 and Windows only. On Wayland it is reported as unavailable (use the tray).
   Windows tray tooltip/icon do not change for pending approvals yet.
 - Detection is name-based and can miss or mislabel unusual setups.
-- Not yet: WebSocket push (poll `/history?after=`), SQLite, remote machines, macOS. Full list: [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
+- Not yet: WebSocket push (poll `/history?after=`), SQLite, macOS. Full list: [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 - Anything running as *you* can read the token, so it protects against other users and web pages, not against your own processes.
 - History, notifications, launched-agent output, the log and exports are scrubbed of obvious credentials (heuristic, not a guarantee).
 - The Windows build is cross-compiled; it has had less hands-on testing than Linux.
