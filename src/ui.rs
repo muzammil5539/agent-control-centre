@@ -603,6 +603,7 @@ enum Page {
     Approvals,
     Feed,
     Alerts,
+    Replay,
     Launch,
     Queue,
     Resources,
@@ -629,7 +630,11 @@ const SECTIONS: [Section; 5] = [
     Section {
         icon: theme::icon::ACTIVITY,
         name: "Activity",
-        pages: &[(Page::Feed, "Feed"), (Page::Alerts, "Alerts")],
+        pages: &[
+            (Page::Feed, "Feed"),
+            (Page::Alerts, "Alerts"),
+            (Page::Replay, "Replay"),
+        ],
     },
     Section {
         icon: theme::icon::RUN,
@@ -2851,6 +2856,7 @@ impl App {
                 Page::Approvals => self.approvals_tab(ui, &store.lock().unwrap(), acts),
                 Page::Feed => self.activity_tab(ui, &store.lock().unwrap()),
                 Page::Alerts => self.alerts_tab(ui, &store.lock().unwrap(), cfg),
+                Page::Replay => pro::replay(ui, acc_core::license::current().pro()),
                 Page::Launch => self.launch_tab(ui),
                 Page::Queue => self.tasks_tab(ui, cfg),
                 Page::Resources => self.resources_tab(ui, &store.lock().unwrap()),

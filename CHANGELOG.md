@@ -37,6 +37,8 @@
 - **Diff in the approval (Pro).** `acc hook` sends the lines an Edit, MultiEdit or Write would change (Write is
   compared with the file on disk) as `diff` on `approval.required`; the HUD shows them under the request in green
   and red. Not part of the action hash, not in history, exports or webhooks.
+- **Session replay (Pro).** Activity > Replay and `acc replay [RUN]`: history split into runs (start to
+  finish, fail or stop, or the next prompt) per agent, stepped through in order with the time since the start.
 - **Phone approvals (Pro).** `phone_approvals`, `telegram_token`, `telegram_chat`, `phone_high_risk`: waiting
   approvals go to a Telegram bot you make, with Approve and Deny buttons. The HUD polls the bot; no server. A
   tap counts only from the chat linked with a code from the HUD, with that request's one-time code, while the

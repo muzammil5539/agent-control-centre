@@ -91,6 +91,10 @@ Compact mode, and an agent launched from the HUD with its output:
 - **Scheduled agents** *(Pro)*. Start a command at a set time, on the days you pick, or every N minutes, from
   Settings > Pro > Scheduled agents. Runs go through the launch queue, so `max_parallel` still applies, and a run is
   skipped while the last one is still going. Times missed while the HUD was closed are skipped, not caught up.
+- **Session replay** *(Pro)*. Activity > Replay lists each agent's runs from the last 14 days. Pick one and step
+  through it with Previous, Next or the slider: each prompt, command, file change and approval in order, with
+  the time since the run began. `acc replay` lists runs in a terminal and `acc replay RUN` prints one
+  (`--format json`, `--days N`). It reads the history the HUD already keeps, so nothing extra is recorded.
 - **Phone approvals** *(Pro)*. Answer approval requests from Telegram. Make a bot with @BotFather, paste its
   token in Settings > Pro > Phone approvals, press Link my phone and send the code it shows to your bot. Each
   request then arrives in that chat with Approve and Deny. The HUD checks the bot every few seconds itself, so
@@ -220,6 +224,7 @@ Everything above is free except the items marked *Pro*:
 | File locks | Two agents can't edit the same file at once |
 | Undo points | Snapshot a workspace before an agent runs, roll back in one click |
 | Phone approvals | Approve or deny from Telegram, no server needed |
+| Session replay | Step through what an agent did in a run |
 | Cost reports | Spend by project, model and day, with a month forecast |
 | Audit log export | Every decision as CSV or JSON |
 
