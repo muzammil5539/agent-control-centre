@@ -77,6 +77,8 @@ pub struct Config {
     pub require_registration: bool,
     /// Queued launches start while fewer than this many managed agents run.
     pub max_parallel: usize,
+    /// Pro: commands the HUD starts at set times (see `schedule.rs`).
+    pub schedules: Vec<crate::schedule::Schedule>,
     /// Requests per second accepted by the local API.
     pub rate_limit: u32,
     /// Extra or corrected model prices (USD per million tokens) for Claude Code cost tracking,
@@ -120,6 +122,7 @@ impl Default for Config {
             protected_paths: crate::protect::defaults(),
             require_registration: false,
             max_parallel: 2,
+            schedules: vec![],
             rate_limit: 300,
             token_prices: BTreeMap::new(),
             webhooks: vec![],

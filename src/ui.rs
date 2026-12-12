@@ -2408,6 +2408,7 @@ impl App {
             });
         });
         pro_panel(ui, |ui| pro::daily_digest(ui, cfg, status.pro()));
+        pro_panel(ui, |ui| pro::schedules(ui, cfg, status.pro()));
     }
 
     fn data_page(&mut self, ui: &mut egui::Ui, cfg: &mut Config) {

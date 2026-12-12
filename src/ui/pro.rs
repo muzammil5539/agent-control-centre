@@ -280,6 +280,135 @@ pub fn daily_digest(ui: &mut egui::Ui, cfg: &mut Config, pro: bool) {
     }
 }
 
+/// Scheduled agents: commands the HUD starts at set times through the launch queue.
+pub fn schedules(ui: &mut egui::Ui, cfg: &mut Config, pro: bool) {
+    use acc_core::schedule::{DAYS, Schedule, parse_time};
+    section(ui, "SCHEDULED AGENTS (PRO)", DIM);
+    dim(
+        ui,
+        "Start a command at set times while the HUD is open. Runs go through the launch queue, so the \
+         parallel limit still applies. Times missed while the HUD was closed are skipped.",
+    );
+    let mut remove = None;
+    for (i, sc) in cfg.schedules.iter_mut().enumerate() {
+        well(ui, |ui| {
+            ui.horizontal(|ui| {
+                let label = RichText::new(sc.label()).color(FG).strong();
+                ui.checkbox(&mut sc.enabled, label);
+                if button(ui, "Remove", Kind::Ghost).clicked() {
+                    remove = Some(i);
+                }
+            });
+            dim_mono(ui, sc.cmd.clone());
+            let mut line = sc.describe();
+            if !sc.dir.trim().is_empty() {
+                line.push_str(&format!(" in {}", sc.dir.trim()));
+            }
+            dim(ui, line);
+        });
+    }
+    if let Some(i) = remove {
+        cfg.schedules.remove(i);
+    }
+
+    let id = ui.scope_id().with("new-schedule");
+    let (mut draft, mut err): (Schedule, Option<String>) =
+        ui.data_mut(|d| d.get_temp(id).unwrap_or_default());
+    egui::CollapsingHeader::new("Add a schedule")
+        .id_salt(id.with("open"))
+        .show(ui, |ui| {
+            for (label, value, hint) in [
+                ("Name", &mut draft.name, "e.g. Nightly tests"),
+                (
+                    "Command",
+                    &mut draft.cmd,
+                    "e.g. claude -p \"run the tests\"",
+                ),
+                (
+                    "Working directory (optional)",
+                    &mut draft.dir,
+                    "where it runs",
+                ),
+            ] {
+                dim(ui, label);
+                ui.add(
+                    egui::TextEdit::singleline(value)
+                        .hint_text(hint)
+                        .desired_width(f32::INFINITY),
+                );
+            }
+            ui.horizontal(|ui| {
+                ui.radio_value(&mut draft.every_mins, 0, "At");
+                ui.add_enabled(
+                    draft.every_mins == 0,
+                    egui::TextEdit::singleline(&mut draft.time)
+                        .hint_text("09:00")
+                        .desired_width(48.0),
+                );
+                if ui.radio(draft.every_mins > 0, "Every").clicked() && draft.every_mins == 0 {
+                    draft.every_mins = 60;
+                }
+                if draft.every_mins > 0 {
+                    ui.add(
+                        egui::DragValue::new(&mut draft.every_mins)
+                            .range(5..=1440)
+                            .suffix(" min"),
+                    );
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                for (d, name) in DAYS.iter().enumerate() {
+                    let d = d as u8;
+                    let mut on = draft.days.contains(&d);
+                    if ui.checkbox(&mut on, *name).changed() {
+                        draft.days.retain(|x| *x != d);
+                        if on {
+                            draft.days.push(d);
+                            draft.days.sort();
+                        }
+                    }
+                }
+            });
+            dim(ui, "No days ticked means every day.");
+            ui.checkbox(
+                &mut draft.skip_if_running,
+                "Skip a run if the last one is still going",
+            );
+            if button(ui, "Add schedule", Kind::Primary).clicked() {
+                err = if draft.cmd.trim().is_empty() {
+                    Some("Enter a command to run.".into())
+                } else if draft.every_mins == 0 && parse_time(&draft.time).is_none() {
+                    Some("Enter the time as HH:MM, for example 09:00.".into())
+                } else if !draft.dir.trim().is_empty()
+                    && !std::path::Path::new(draft.dir.trim()).is_dir()
+                {
+                    Some(format!(
+                        "Working directory does not exist: {}",
+                        draft.dir.trim()
+                    ))
+                } else {
+                    cfg.schedules.push(Schedule {
+                        enabled: true,
+                        ..draft.clone()
+                    });
+                    draft = Schedule::default();
+                    None
+                };
+            }
+            if let Some(e) = &err {
+                ui.label(RichText::new(e).size(12.0).color(DANGER));
+            }
+        });
+    ui.data_mut(|d| d.insert_temp(id, (draft, err)));
+    if !pro && !cfg.schedules.is_empty() {
+        ui.label(
+            RichText::new("Schedules don't run until a Pro licence is active.")
+                .size(12.0)
+                .color(AMBER),
+        );
+    }
+}
+
 fn num_row(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui) -> egui::Response) {
     ui.horizontal_wrapped(|ui| {
         add(ui);
