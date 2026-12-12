@@ -1935,33 +1935,39 @@ impl App {
     }
 
     fn launch_tab(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(4.0);
-        dim(ui, "Name");
-        ui.add(
-            egui::TextEdit::singleline(&mut self.spec.name)
-                .hint_text("e.g. Nightly research")
-                .desired_width(f32::INFINITY),
-        );
-        dim(ui, "Command");
-        let r = ui.add(
-            egui::TextEdit::singleline(&mut self.spec.cmd)
-                .font(egui::TextStyle::Monospace)
-                .hint_text("e.g. python agent.py --task refactor")
-                .desired_width(f32::INFINITY),
-        );
-        dim(ui, "Working directory (optional)");
-        ui.add(
-            egui::TextEdit::singleline(&mut self.spec.dir)
-                .font(egui::TextStyle::Monospace)
-                .hint_text("defaults to where the HUD was started")
-                .desired_width(f32::INFINITY),
-        );
-        ui.add_space(4.0);
-        let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        let (mut start, mut queue) = (enter, false);
-        ui.horizontal(|ui| {
-            start |= button(ui, "Start agent", Kind::Primary).clicked();
-            queue = button(ui, "Add to queue", Kind::Ghost).clicked();
+        let (mut start, mut queue) = (false, false);
+        let spec = &mut self.spec;
+        group(ui, "NEW AGENT", |ui| {
+            block(ui, |ui| {
+                ui.label(RichText::new("Name").font(theme::semibold(13.0)));
+                ui.add(
+                    egui::TextEdit::singleline(&mut spec.name)
+                        .hint_text("e.g. Nightly research")
+                        .desired_width(f32::INFINITY),
+                );
+                ui.add_space(4.0);
+                ui.label(RichText::new("Command").font(theme::semibold(13.0)));
+                let r = ui.add(
+                    egui::TextEdit::singleline(&mut spec.cmd)
+                        .font(egui::TextStyle::Monospace)
+                        .hint_text("e.g. python agent.py --task refactor")
+                        .desired_width(f32::INFINITY),
+                );
+                ui.add_space(4.0);
+                ui.label(RichText::new("Working directory").font(theme::semibold(13.0)));
+                ui.add(
+                    egui::TextEdit::singleline(&mut spec.dir)
+                        .font(egui::TextStyle::Monospace)
+                        .hint_text("optional; defaults to where the HUD was started")
+                        .desired_width(f32::INFINITY),
+                );
+                ui.add_space(8.0);
+                start = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                ui.horizontal(|ui| {
+                    start |= button(ui, "Start agent", Kind::Primary).clicked();
+                    queue = button(ui, "Add to queue", Kind::Ghost).clicked();
+                });
+            });
         });
         if start {
             let started = self
@@ -1993,20 +1999,24 @@ impl App {
                 self.go(Page::Queue);
             }
         }
-        ui.add_space(10.0);
-        dim(
-            ui,
-            "The command runs in your shell. Its output streams into the agent card, and it can report progress with:",
-        );
-        dim_mono(
-            ui,
-            "acc emit agent.progress $ACC_AGENT_ID --progress 40 --task \"Indexing\"",
-        );
-        dim(
-            ui,
-            "To watch a command you start in your own terminal instead:",
-        );
-        dim_mono(ui, "acc run --name \"Codex\" -- codex");
+        group(ui, "TIPS", |ui| {
+            block(ui, |ui| {
+                dim(
+                    ui,
+                    "The command runs in your shell. Its output streams into the agent card, and it can report progress with:",
+                );
+                dim_mono(
+                    ui,
+                    "acc emit agent.progress $ACC_AGENT_ID --progress 40 --task \"Indexing\"",
+                );
+                ui.add_space(4.0);
+                dim(
+                    ui,
+                    "To watch a command you start in your own terminal instead:",
+                );
+                dim_mono(ui, "acc run --name \"Codex\" -- codex");
+            });
+        });
     }
 
     fn general_page(&mut self, ui: &mut egui::Ui, cfg: &mut Config) {

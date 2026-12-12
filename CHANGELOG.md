@@ -3,6 +3,15 @@
 ## 0.4.0 - unreleased
 
 ### Changed
+- **New layout.** Five sections (Agents, Activity, Run, System, Settings), each with its own pages. Narrow
+  windows show a tab bar with the pages as a segmented control; from 600 px wide they move into a sidebar.
+  Badges count waiting approvals and queued tasks; Ctrl+1..5 opens a section and Ctrl+Tab / Ctrl+Shift+Tab
+  move between its pages. Settings is split into General, Alerts, Approvals, Pro and Data pages made of
+  grouped cards with switches. Pin and Compact are icon buttons. The parallel-task limit moved to Run > Queue.
+- **Exports go where you choose.** Settings > Data sets the export folder and, on by default, opens a native
+  Save as box there for each export (diagnostic report and audit log). `acc export --out FILE` writes the
+  report anywhere; `acc export` and `acc audit --out` create missing folders. Config: `export_dir`,
+  `ask_export_path`.
 - **Licence:** from this version, FSL-1.1-MIT (free to use and modify, no competing resale, MIT after two years).
   0.3.0 and earlier stay MIT. Pro is $39 one-time.
 
