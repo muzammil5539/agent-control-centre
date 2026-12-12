@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 - unreleased
+## 0.4.0 - 2026-12-12
 
 ### Changed
 - **New layout.** Five sections (Agents, Activity, Run, System, Settings), each with its own pages. Narrow
