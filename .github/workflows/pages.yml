@@ -3,7 +3,7 @@ name: Website
 on:
   push:
     branches: [main]
-    paths: ["site/**", "docs/demo.gif", ".github/workflows/pages.yml"]
+    paths: ["site/**", "docs/demo.gif", "docs/*.png", "docs/user-guide/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,6 +25,8 @@ jobs:
           mkdir _site
           cp site/*.html _site/
           cp docs/demo.gif _site/
+          sudo apt-get update -qq && sudo apt-get install -y -qq pandoc
+          sh site/build-guide.sh _site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

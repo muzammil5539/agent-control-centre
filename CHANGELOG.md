@@ -16,6 +16,9 @@
   0.3.0 and earlier stay MIT. Pro is $39 one-time.
 
 ### Added
+- **User guide.** Step-by-step docs for every feature, free and Pro, in `docs/user-guide/`, also published on
+  the website under `guide/`: install, first run, connecting agents, settings, exports, Pro set-up (webhooks,
+  Telegram, SSH remote machines), the `acc` command line, troubleshooting and FAQ.
 - **Cost tracking for Claude Code.** On `Stop` and `SessionEnd` the hook reads the session transcript,
   totals input, output, cache write and cache read tokens per model and reports an API-equivalent cost.
   Built-in prices for current Claude models; override with `token_prices` in `config.json`.
