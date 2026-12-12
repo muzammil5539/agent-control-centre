@@ -215,5 +215,20 @@ fn three_agents_approval_disconnect_restart() {
         r#"{"hook_event_name":"PreToolUse","session_id":"s1abcdef","cwd":"/w/app","tool_name":"Read","tool_input":{"file_path":"/w/app/src/main.rs"}}"#,
     );
     assert!(ok.trim().is_empty(), "{ok}"); // ordinary files are untouched
+
+    // Held by a budget or stuck rule: every tool call is denied until the user lets it continue.
+    locked().agents.get_mut("claude-s1abcdef").unwrap().hold = Some("over budget".into());
+    let held = hook(
+        r#"{"hook_event_name":"PreToolUse","session_id":"s1abcdef","cwd":"/w/app","tool_name":"Bash","tool_input":{"command":"cargo test"}}"#,
+    );
+    assert!(
+        held.contains(r#""permissionDecision":"deny""#) && held.contains("over budget"),
+        "{held}"
+    );
+    locked().release("claude-s1abcdef");
+    let again = hook(
+        r#"{"hook_event_name":"PreToolUse","session_id":"s1abcdef","cwd":"/w/app","tool_name":"Bash","tool_input":{"command":"cargo test"}}"#,
+    );
+    assert!(again.trim().is_empty(), "{again}");
     let _ = std::fs::remove_dir_all(&dir);
 }

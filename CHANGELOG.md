@@ -19,6 +19,11 @@
   any gate and even when the HUD is closed; the HUD denies matching approval requests from other agents
   before they reach you, so a mistaken Approve can't let them through. `protected_paths` in
   `config.json` or Settings > Protected files; recorded as `approval.blocked` in history and the audit export.
+- **Budget caps and stuck agents that act (Pro).** `budget_tokens` joins `budget_usd`; `budget_action`
+  (alert, pause, stop) and `stuck_mins` / `stuck_action` (alert, pause, stop, restart) decide what happens.
+  A held agent's tool calls (via `acc hook`) and approval requests are denied, and its process is paused or
+  stopped when the HUD can reach it, until the user clicks Let it continue or Resume. `GET /agents/<id>`
+  returns `hold`. Recorded as `control.auto_pause`, `control.auto_stop`, `control.auto_restart` and `control.released`.
 - **Audit export (Pro).** `acc audit [--since DAYS] [--format csv|json] [--out FILE]` and a button in
   Settings: every approval, denial, automatic approval, answer and control with its risk level.
   CSV cells that would run as spreadsheet formulas are escaped.

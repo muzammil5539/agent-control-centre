@@ -175,6 +175,7 @@ fn main() -> eframe::Result {
                             st.save_agents();
                             e
                         };
+                        p.enforce(&s, &wake); // pauses, stops and restarts asked for by Pro rules
                         p.drain_queue(&s, &wake);
                         exited
                     };

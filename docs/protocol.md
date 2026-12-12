@@ -33,7 +33,7 @@ All routes live under `/api/v1`. The bare form (`/event`, `/agents`, …) still 
 | POST | `/api/v1/register` | Ask the HUD for an agent id. Body: `name`, `capabilities` (list), `workspace`, `pid`, all optional. Returns `{"agent_id": "a-…"}`. |
 | POST | `/api/v1/event` | Send one event (body ≤ 64 KiB, else `413`). |
 | GET | `/api/v1/agents` | All agents. |
-| GET | `/api/v1/agents/<id>` | One agent: `status`, `execution`, `connection`, `task`, `message`, `progress`, `approval`, `pid`, `capabilities`, `workspace`, `usage`, `last_seen`. |
+| GET | `/api/v1/agents/<id>` | One agent: `status`, `execution`, `connection`, `task`, `message`, `progress`, `approval`, `pid`, `capabilities`, `workspace`, `usage`, `last_seen`, `hold` (why Pro automatic actions are holding it, or `null`). |
 | POST | `/api/v1/agents/<id>/command` | `{"action": "pause" \| "resume" \| "stop"}`. Only for agents launched from the HUD (`409` otherwise). |
 | GET | `/api/v1/approvals` | Open requests with the exact `detail`, `options`, `risk`, `action_hash`, `expires_in`. |
 | GET | `/api/v1/approvals/<id>` | `{"status": "pending" \| "approved" \| "denied" \| "answered" \| "expired", "choice": …, "action_hash": …}` |

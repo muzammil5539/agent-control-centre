@@ -204,6 +204,7 @@ enum Act {
     Remove(String),
     Clear,
     Mute(String, bool),
+    Release(String), // let an agent held by a budget or stuck rule continue
 }
 
 #[derive(PartialEq, Clone, Copy)]
@@ -445,6 +446,7 @@ impl App {
                         }
                     }
                     Act::Restart(id) => restart.extend(p.spec(&id).cloned()),
+                    Act::Release(id) => s.release(&id),
                     Act::Mute(id, on) => {
                         s.cfg.muted_agents.retain(|m| *m != id);
                         if on {
@@ -559,6 +561,9 @@ impl App {
                 } else {
                     ui.label(RichText::new(&a.message).color(DIM).size(12.0));
                 }
+            }
+            if pro::hold_note(ui, a) {
+                acts.push(Act::Release(id.into()));
             }
             if a.progress > 0 || a.status == Status::Done {
                 bar(ui, a.progress as f32, col);
@@ -1618,6 +1623,7 @@ impl App {
             None => {}
         }
 
+        pro::automatic_actions(ui, cfg, status.pro());
         pro::protected_files(ui, cfg, status.pro());
 
         section(ui, "WEBHOOKS (PRO)", DIM);

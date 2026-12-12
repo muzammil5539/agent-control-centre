@@ -2,7 +2,7 @@
 //! detect agent CLIs that are already running on the machine.
 use crate::log;
 use crate::store::{
-    Agent, Detected, Error, Severity, Source, Status, Store, SystemInfo, Workspace,
+    Agent, Detected, Enforce, Error, Severity, Source, Status, Store, SystemInfo, Workspace,
 };
 use serde_json::json;
 use std::{
@@ -67,7 +67,12 @@ pub fn control(s: &mut Store, id: &str, sig: Sig) -> Result<(), Error> {
     }
     match sig {
         Sig::Pause => a.requested = Some(Status::Paused),
-        Sig::Resume => a.requested = Some(Status::Running),
+        Sig::Resume => {
+            a.requested = Some(Status::Running);
+            if a.hold.take().is_some() {
+                a.waived = true; // resuming by hand lets a held agent continue
+            }
+        }
         Sig::Stop => {
             a.status = Status::Failed;
             a.message = "stopped by you".into();
@@ -198,6 +203,41 @@ impl Procs {
                 store.lock().unwrap().notify(
                     "queue",
                     format!("Queued task could not start: {}", spec.cmd),
+                    e,
+                    Severity::Warning,
+                );
+            }
+        }
+    }
+
+    /// Carry out the pauses, stops and restarts that Pro rules queued in the store.
+    pub fn enforce(&mut self, store: &Arc<Mutex<Store>>, wake: &Wake) {
+        let mut restart = vec![];
+        {
+            let mut s = store.lock().unwrap();
+            for (id, what) in std::mem::take(&mut s.enforce) {
+                let sig = match what {
+                    Enforce::Pause if CAN_PAUSE => Sig::Pause,
+                    Enforce::Pause => continue, // Windows can't suspend: the hold alone applies
+                    Enforce::Stop => Sig::Stop,
+                    Enforce::Restart => {
+                        restart.extend(self.spec(&id).cloned());
+                        Sig::Stop
+                    }
+                };
+                if let Err(e) = control(&mut s, &id, sig) {
+                    log::info(
+                        "automatic control failed",
+                        json!({"agent_id": id, "error": e.to_string()}),
+                    );
+                }
+            }
+        }
+        for spec in restart {
+            if let Err(e) = self.spawn(store, wake, &spec) {
+                store.lock().unwrap().notify(
+                    "queue",
+                    format!("Could not restart {}", spec.cmd),
                     e,
                     Severity::Warning,
                 );

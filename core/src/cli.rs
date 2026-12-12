@@ -116,6 +116,13 @@ pub fn protected_hit(v: &Value, patterns: &[String]) -> Option<String> {
     )
 }
 
+/// Why the HUD is holding an agent, if it is.
+pub fn held(agent_id: &str) -> Option<String> {
+    let (code, body) = request("GET", &format!("/agents/{agent_id}"), "")?;
+    let v: Value = serde_json::from_str(&body).ok()?;
+    (code == 200).then(|| v["hold"].as_str().map(String::from))?
+}
+
 /// The hook answer that stops a tool call on a protected file.
 pub fn deny_json(path: &str) -> Value {
     json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
@@ -465,6 +472,15 @@ pub fn main() {
                 }
                 post(&ask); // the HUD records and denies it; it never shows as a question
                 println!("{}", deny_json(&path));
+                return;
+            }
+            // Held by a budget or stuck-agent rule (Pro): denied until the user lets it continue.
+            if pre && let Some(why) = held(e["agent_id"].as_str().unwrap_or("")) {
+                println!(
+                    "{}",
+                    json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                        "permissionDecisionReason": format!("Paused by Agent Control Centre: {why}. Stop here and tell the user; they can let you continue from the HUD.")}})
+                );
                 return;
             }
             if pre && gate_applies(&gate, tool) {
