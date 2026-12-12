@@ -549,6 +549,49 @@ pub fn file_locks(
     }
 }
 
+/// Queue options on the Launch tab: run after another task, retry on failure, wait for idle CPU.
+pub fn queue_options(ui: &mut egui::Ui, spec: &mut acc_core::procs::Spec, pro: bool) {
+    egui::CollapsingHeader::new("Queue options (Pro)")
+        .id_salt("queue-options")
+        .show(ui, |ui| {
+            if !pro {
+                dim(ui, "Run after another task, retry on failure and wait for an idle CPU are part of Pro.");
+                return;
+            }
+            dim(ui, "Run after (name of another queued task)");
+            ui.add(
+                egui::TextEdit::singleline(&mut spec.after)
+                    .hint_text("e.g. Build")
+                    .desired_width(f32::INFINITY),
+            );
+            num_row(ui, "retries if it fails", |ui| {
+                ui.add(egui::DragValue::new(&mut spec.retries).range(0..=10))
+            });
+            num_row(ui, "% CPU: start only below this (0 = any time)", |ui| {
+                ui.add(egui::DragValue::new(&mut spec.idle_below).range(0.0..=95.0))
+            });
+            dim(ui, "A task that runs after another is skipped if that one fails.");
+        });
+}
+
+/// One line under a queued task saying what it waits for and how often it will retry.
+pub fn queue_note(ui: &mut egui::Ui, spec: &acc_core::procs::Spec, waiting: Option<String>) {
+    let mut parts = vec![];
+    if let Some(w) = waiting {
+        parts.push(w);
+    }
+    if spec.retries > 0 {
+        parts.push(format!(
+            "retries {} time{} if it fails",
+            spec.retries,
+            if spec.retries == 1 { "" } else { "s" }
+        ));
+    }
+    if !parts.is_empty() {
+        ui.label(RichText::new(parts.join(" · ")).size(12.0).color(AMBER));
+    }
+}
+
 fn num_row(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui) -> egui::Response) {
     ui.horizontal(|ui| {
         add(ui);

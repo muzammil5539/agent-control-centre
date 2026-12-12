@@ -28,6 +28,9 @@
 - **Diff in the approval (Pro).** `acc hook` sends the lines an Edit, MultiEdit or Write would change (Write is
   compared with the file on disk) as `diff` on `approval.required`; the HUD shows them under the request in green
   and red. Not part of the action hash, not in history, exports or webhooks.
+- **Smarter queue (Pro).** Queued tasks can run after another task (skipped if it failed), retry when they fail on
+  their own, and wait for total CPU below a set percent. A ready task goes ahead of waiting ones. Recorded as
+  `queue.retry` and `queue.skipped`.
 - **File locks (Pro).** `file_locks` and `lock_mins`: an agent editing a file holds it, and another agent's edit
   is refused until the holder finishes, is lost or goes quiet. `acc hook` checks Write, Edit, MultiEdit and
   NotebookEdit calls; `file.changed` holds a file; `GET` and `POST /locks` for other agents. Refusals are recorded as

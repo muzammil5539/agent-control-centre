@@ -363,11 +363,7 @@ impl App {
             shell,
             tab: Tab::Agents,
             filter: Filter::default(),
-            spec: Spec {
-                name: String::new(),
-                cmd: String::new(),
-                dir: String::new(),
-            },
+            spec: Spec::default(),
             err: None,
             confirm: None,
             restartable: HashSet::new(),
@@ -1350,7 +1346,11 @@ impl App {
             return;
         }
         let mut remove = None;
+        let cpu = self.store.lock().unwrap().system.cpu;
+        let running = p.running_names();
+        let queue: Vec<&Spec> = p.queue.iter().collect();
         for (i, t) in p.queue.iter().enumerate() {
+            let waiting = acc_core::procs::waiting_for(t, &queue[..i], &running, cpu);
             card(ui, DIM, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
@@ -1365,6 +1365,7 @@ impl App {
                     });
                 });
                 dim_mono(ui, &t.cmd);
+                pro::queue_note(ui, t, waiting.clone());
             });
         }
         if let Some(i) = remove {
@@ -1394,6 +1395,7 @@ impl App {
                 .hint_text("defaults to where the HUD was started")
                 .desired_width(f32::INFINITY),
         );
+        pro::queue_options(ui, &mut self.spec, acc_core::license::current().pro());
         ui.add_space(4.0);
         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         let (mut start, mut queue) = (enter, false);

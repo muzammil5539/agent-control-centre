@@ -82,6 +82,9 @@ Compact mode, and an agent launched from the HUD with its output:
 - **Scheduled agents** *(Pro)*. Start a command at a set time, on the days you pick, or every N minutes, from
   Settings > Scheduled agents. Runs go through the launch queue, so `max_parallel` still applies, and a run is
   skipped while the last one is still going. Times missed while the HUD was closed are skipped, not caught up.
+- **Smarter queue** *(Pro)*. Queue options on the Launch tab: run a task after another one (it's skipped if that one
+  fails), retry a task that fails on its own up to 10 times, and start a task only while the CPU is below a
+  percent you pick. Tasks that are ready go ahead of ones still waiting; the Tasks tab says what each one waits for.
 - **File locks** *(Pro)*. One agent at a time per file. When Claude Code goes to edit a file another agent is
   changing, the hook refuses the edit and tells it to work on something else for now. A lock lapses when its agent
   finishes, is lost, or leaves the file alone for `lock_mins`. Other agents hold a file by reporting `file.changed`
@@ -185,6 +188,7 @@ Everything above is free except the items marked *Pro*:
 | Diff in the approval | See the lines a file edit changes before you approve it |
 | Daily digest | One summary a day to Slack, Discord or your phone |
 | Scheduled agents | Start commands at set times or every N minutes |
+| Smarter queue | Run after another task, retry on failure, wait for an idle CPU |
 | File locks | Two agents can't edit the same file at once |
 | Cost reports | Spend by project, model and day, with a month forecast |
 | Audit log export | Every decision as CSV or JSON |
