@@ -2319,6 +2319,8 @@ impl App {
         // webhooks. Each panel draws its own heading.
         pro_panel(ui, |ui| pro::automatic_actions(ui, cfg, status.pro()));
         pro_panel(ui, |ui| pro::protected_files(ui, cfg, status.pro()));
+        let locks = self.store.lock().unwrap().live_locks();
+        pro_panel(ui, |ui| pro::file_locks(ui, cfg, &locks, status.pro()));
 
         group(ui, "WEBHOOKS", |ui| {
             block(ui, |ui| {

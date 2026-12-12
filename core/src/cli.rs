@@ -139,6 +139,41 @@ pub fn held(agent_id: &str) -> Option<String> {
     (code == 200).then(|| v["hold"].as_str().map(String::from))?
 }
 
+/// The files a Claude Code tool call would change (Write, Edit, MultiEdit, NotebookEdit), as
+/// full paths. Shell commands are left out: their paths can't be told apart from arguments.
+pub fn edited_paths(v: &Value) -> Vec<String> {
+    let tool = v.get("tool_name").and_then(Value::as_str).unwrap_or("");
+    if !matches!(tool, "Write" | "Edit" | "MultiEdit" | "NotebookEdit") {
+        return vec![];
+    }
+    let input = v.get("tool_input").cloned().unwrap_or(Value::Null);
+    let cwd = v.get("cwd").and_then(Value::as_str).unwrap_or("");
+    let home =
+        std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).unwrap_or_default();
+    ["file_path", "notebook_path"]
+        .iter()
+        .filter_map(|k| input.get(*k).and_then(Value::as_str))
+        .map(|p| crate::protect::normalize(p, cwd, &home))
+        .collect()
+}
+
+/// File locks (Pro): ask the HUD for the files this call changes. Some((path, holder)) when
+/// another agent is changing one; None when it's free, locks are off or the HUD isn't running.
+pub fn locked(agent_id: &str, paths: &[String]) -> Option<(String, String)> {
+    if paths.is_empty() {
+        return None;
+    }
+    let body = json!({"agent_id": agent_id, "paths": paths}).to_string();
+    let (code, body) = request("POST", "/locks", &body)?;
+    let v: Value = serde_json::from_str(&body).ok()?;
+    (code == 409).then(|| {
+        (
+            v["path"].as_str().unwrap_or("").to_string(),
+            v["held_by"].as_str().unwrap_or("another agent").to_string(),
+        )
+    })
+}
+
 /// The hook answer that stops a tool call on a protected file.
 pub fn deny_json(path: &str) -> Value {
     json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
@@ -531,6 +566,20 @@ pub fn main() {
                     "{}",
                     json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                         "permissionDecisionReason": format!("Denied by a rule in Agent Control Centre ({rule}). Don't try another way to do this; ask the user.")}})
+                );
+                return;
+            }
+            // File locks (Pro): another agent is changing this file right now.
+            if pre
+                && crate::license::current().pro()
+                && cfg.file_locks
+                && let Some((path, holder)) =
+                    locked(e["agent_id"].as_str().unwrap_or(""), &edited_paths(&v))
+            {
+                println!(
+                    "{}",
+                    json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                        "permissionDecisionReason": format!("{path} is being changed by {holder} right now (file lock in Agent Control Centre). Work on something else and try this file again later, or ask the user.")}})
                 );
                 return;
             }

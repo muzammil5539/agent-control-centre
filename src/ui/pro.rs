@@ -503,6 +503,47 @@ pub fn cost_report(ui: &mut egui::Ui, pro: bool) -> Option<String> {
     csv
 }
 
+/// File locks: one agent at a time per file.
+pub fn file_locks(
+    ui: &mut egui::Ui,
+    cfg: &mut Config,
+    locks: &[(String, acc_core::store::Lock)],
+    pro: bool,
+) {
+    section(ui, "FILE LOCKS (PRO)", DIM);
+    ui.horizontal(|ui| {
+        ui.checkbox(&mut cfg.file_locks, "One agent at a time per file, for");
+        ui.add(
+            egui::DragValue::new(&mut cfg.lock_mins)
+                .range(1..=240)
+                .suffix(" min"),
+        );
+    });
+    dim(
+        ui,
+        "When an agent edits a file, another agent's edit to it is refused until the first one finishes or \
+         leaves the file alone this long. Claude Code edits are checked through the hook; other agents hold \
+         a file when they report file.changed, and can ask with POST /locks.",
+    );
+    if !locks.is_empty() {
+        well(ui, |ui| {
+            for (path, l) in locks.iter().take(8) {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(&l.agent).color(FG));
+                    dim_mono(ui, path.clone());
+                });
+            }
+        });
+    }
+    if !pro && cfg.file_locks {
+        ui.label(
+            RichText::new("File locks are off until a Pro licence is active.")
+                .size(12.0)
+                .color(AMBER),
+        );
+    }
+}
+
 fn num_row(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui) -> egui::Response) {
     ui.horizontal_wrapped(|ui| {
         add(ui);

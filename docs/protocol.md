@@ -38,6 +38,8 @@ All routes live under `/api/v1`. The bare form (`/event`, `/agents`, …) still 
 | GET | `/api/v1/approvals` | Open requests with the exact `detail`, `diff` (Pro, or `null`), `options`, `risk`, `action_hash`, `expires_in`. |
 | GET | `/api/v1/approvals/<id>` | `{"status": "pending" \| "approved" \| "denied" \| "answered" \| "expired", "choice": …, "action_hash": …}` |
 | GET | `/api/v1/history?after=<seq>&agent=<id>&limit=<n>` | Activity entries with `seq` greater than `after`, oldest first. Poll with the last `seq` you saw for a gap-free feed. |
+| GET | `/api/v1/locks` | Files agents hold under file locks (Pro): `path`, `agent_id`, `agent`, `ts`. |
+| POST | `/api/v1/locks` | `{"agent_id": "...", "paths": ["/full/path", ...]}` takes or refreshes the locks before you change those files. `200 {"ok": true, "locks": bool}` (locks false = the feature is off), or `409 {"error": "locked", "path", "held_by"}` when another agent holds one: leave that file for now. Reporting `file.changed` also holds the file. |
 | GET | `/api/v1/notifications` | Notification history, including ones your preferences silenced (`shown: false`). |
 | GET | `/api/v1/export` | Diagnostic report: agents, approvals, history, notifications. Credentials redacted. |
 

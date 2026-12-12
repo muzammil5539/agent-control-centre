@@ -206,6 +206,15 @@ pub struct Spend {
     pub cost_usd: f64,
 }
 
+/// A file one agent is changing (Pro file locks). Other agents' edits to it are refused until
+/// the holder finishes, goes quiet for `lock_mins`, or is lost.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Lock {
+    pub agent_id: String,
+    pub agent: String,
+    pub ts: u64,
+}
+
 /// One model's running totals within an agent's session.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ModelUse {
@@ -549,6 +558,8 @@ pub struct Store {
     /// Pauses, stops and restarts that Pro rules asked for. The HUD drains this.
     pub enforce: Vec<(String, Enforce)>,
     files: HashMap<String, (String, u64)>, // path -> (agent id, when) for overlap detection
+    /// File locks (Pro): path -> the agent changing it. See `claim`.
+    pub locks: BTreeMap<String, Lock>,
     seen_ids: VecDeque<String>,
     seq: u64,
     dir: Option<PathBuf>,
@@ -1208,6 +1219,86 @@ impl Store {
         Ok(())
     }
 
+    /// Whether file locks are on: Pro, `file_locks` set and a lock time above zero.
+    pub fn locks_on(&self) -> bool {
+        self.cfg.file_locks && self.cfg.lock_mins > 0 && crate::license::current().pro()
+    }
+
+    fn lock_free(&self, l: &Lock, now: u64) -> bool {
+        now.saturating_sub(l.ts) >= self.cfg.lock_mins as u64 * 60
+            || self
+                .agents
+                .get(&l.agent_id)
+                .is_none_or(|a| a.status.finished() || a.conn == Conn::Lost)
+    }
+
+    /// Take or refresh the locks on `paths` (full paths) for an agent. If another live agent
+    /// holds one, nothing is taken and its path and holder come back. Always Ok when locks are off.
+    pub fn claim(&mut self, agent_id: &str, paths: &[String]) -> Result<(), (String, String)> {
+        if !self.locks_on() || paths.is_empty() {
+            return Ok(());
+        }
+        let now = now_secs();
+        let free: Vec<String> = self
+            .locks
+            .iter()
+            .filter(|(_, l)| self.lock_free(l, now))
+            .map(|(p, _)| p.clone())
+            .collect();
+        free.iter().for_each(|p| {
+            self.locks.remove(p);
+        });
+        if let Some((path, l)) = paths.iter().find_map(|p| {
+            self.locks
+                .get(p)
+                .filter(|l| l.agent_id != agent_id)
+                .map(|l| (p, l))
+        }) {
+            let (path, holder) = (path.clone(), l.agent.clone());
+            let name = self
+                .agents
+                .get(agent_id)
+                .map_or(agent_id.to_string(), |a| a.name.clone());
+            self.record(
+                agent_id,
+                &name,
+                "lock.refused",
+                &format!("{path} (being changed by {holder})"),
+            );
+            return Err((path, holder));
+        }
+        let agent = self
+            .agents
+            .get(agent_id)
+            .map_or(agent_id.to_string(), |a| a.name.clone());
+        for p in paths {
+            self.locks.insert(
+                p.clone(),
+                Lock {
+                    agent_id: agent_id.into(),
+                    agent: agent.clone(),
+                    ts: now,
+                },
+            );
+        }
+        if self.locks.len() > 5000 {
+            let first = self.locks.keys().next().cloned();
+            first.map(|k| self.locks.remove(&k));
+        }
+        self.touch();
+        Ok(())
+    }
+
+    /// Locks still held, for the API and the HUD.
+    pub fn live_locks(&self) -> Vec<(String, Lock)> {
+        let now = now_secs();
+        self.locks
+            .iter()
+            .filter(|(_, l)| !self.lock_free(l, now))
+            .map(|(p, l)| (p.clone(), l.clone()))
+            .collect()
+    }
+
     /// Two agents reporting a change to the same file within a short window is a conflict.
     /// Only agent-reported paths are used, so attribution is never guessed.
     fn file_changed(&mut self, id: &str, name: &str, workspace: &str, path: &str) {
@@ -1250,6 +1341,21 @@ impl Store {
         }
         if self.files.len() > 2000 {
             self.files.retain(|_, (_, ts)| now - *ts < CONFLICT_WINDOW);
+        }
+        if self.locks_on()
+            && self
+                .locks
+                .get(&full)
+                .is_none_or(|l| l.agent_id == id || self.lock_free(l, now))
+        {
+            self.locks.insert(
+                full.clone(),
+                Lock {
+                    agent_id: id.into(),
+                    agent: name.into(),
+                    ts: now,
+                },
+            );
         }
         self.files.insert(full, (id.into(), now));
     }
@@ -2261,6 +2367,30 @@ mod tests {
         assert_eq!((d.finished(), d.tokens()), (1, 350));
         assert!((d.cost_usd() - 1.75).abs() < 1e-9);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn file_locks_hold_one_agent_per_file_until_it_finishes() {
+        let mut s = Store::default();
+        s.apply(ev("agent.started", "a")).unwrap();
+        s.apply(ev("agent.started", "b")).unwrap();
+        let f = vec!["/w/src/main.rs".to_string()];
+        assert!(s.claim("a", &f).is_ok() && s.locks.is_empty()); // off by default
+        s.cfg.file_locks = true;
+        assert!(s.claim("a", &f).is_ok());
+        assert!(s.claim("a", &f).is_ok()); // its own lock: refreshed
+        let (path, holder) = s.claim("b", &f).unwrap_err();
+        assert_eq!((path.as_str(), holder.as_str()), ("/w/src/main.rs", "a"));
+        assert!(s.history.iter().any(|e| e.event == "lock.refused"));
+        assert!(s.claim("b", &["/w/other.rs".to_string()]).is_ok());
+        assert_eq!(s.live_locks().len(), 2);
+        s.apply(ev("agent.completed", "a")).unwrap(); // done: its locks lapse
+        assert!(s.claim("b", &f).is_ok());
+        s.locks.get_mut("/w/src/main.rs").unwrap().ts -= 11 * 60; // quiet past lock_mins
+        s.apply(ev("agent.started", "c")).unwrap();
+        assert!(s.claim("c", &f).is_ok());
+        s.cfg.lock_mins = 0;
+        assert!(!s.locks_on());
     }
 
     #[test]

@@ -37,6 +37,10 @@
 - **Diff in the approval (Pro).** `acc hook` sends the lines an Edit, MultiEdit or Write would change (Write is
   compared with the file on disk) as `diff` on `approval.required`; the HUD shows them under the request in green
   and red. Not part of the action hash, not in history, exports or webhooks.
+- **File locks (Pro).** `file_locks` and `lock_mins`: an agent editing a file holds it, and another agent's edit
+  is refused until the holder finishes, is lost or goes quiet. `acc hook` checks Write, Edit, MultiEdit and
+  NotebookEdit calls; `file.changed` holds a file; `GET` and `POST /locks` for other agents. Refusals are recorded as
+  `lock.refused`.
 - **Cost reports (Pro).** Spend by project, model, agent and day from `usage.jsonl`, with month to date and a
   forecast for the month. `acc report [--days N] [--format text|csv|json] [--out FILE]`; Settings > Cost report
   with a CSV export. `acc hook` now sends per-model totals (`models` on `resource.updated`), and spend lines

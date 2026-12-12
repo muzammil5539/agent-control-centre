@@ -91,6 +91,10 @@ Compact mode, and an agent launched from the HUD with its output:
 - **Scheduled agents** *(Pro)*. Start a command at a set time, on the days you pick, or every N minutes, from
   Settings > Pro > Scheduled agents. Runs go through the launch queue, so `max_parallel` still applies, and a run is
   skipped while the last one is still going. Times missed while the HUD was closed are skipped, not caught up.
+- **File locks** *(Pro)*. One agent at a time per file. When Claude Code goes to edit a file another agent is
+  changing, the hook refuses the edit and tells it to work on something else for now. A lock lapses when its agent
+  finishes, is lost, or leaves the file alone for `lock_mins`. Other agents hold a file by reporting `file.changed`
+  or asking `POST /locks`.
 - **Cost reports** *(Pro)*. What your agents spent by project, model, agent and day, and what this month is on
   pace to cost. Settings > Pro > Cost report shows the last 7, 30 or 90 days; its CSV export saves to your export
   folder or a Save as box, like the other exports; `acc report --days 30` prints it in a
@@ -197,6 +201,7 @@ Everything above is free except the items marked *Pro*:
 | Diff in the approval | See the lines a file edit changes before you approve it |
 | Daily digest | One summary a day to Slack, Discord or your phone |
 | Scheduled agents | Start commands at set times or every N minutes |
+| File locks | Two agents can't edit the same file at once |
 | Cost reports | Spend by project, model and day, with a month forecast |
 | Audit log export | Every decision as CSV or JSON |
 
@@ -275,6 +280,7 @@ one JSON object per line). A broken `config.json` falls back to defaults and the
 | `stuck_mins`, `stuck_action` | `0` (off), `alert` | Minutes without progress before a running agent counts as stuck, and then `alert`, `pause`, `stop` or `restart` (agents launched from the HUD). All but `alert` need Pro. |
 | `allow_patterns` | `[]` | Actions approved without asking (`*` wildcard). Never high-risk ones, and never a command chained with `&&`, `;`, `\|` or `>` unless the rule spells that out. |
 | `deny_patterns` | `[]` | Pro: actions refused before anyone is asked (`*` wildcard), whatever the gate. Win over allow rules. |
+| `file_locks`, `lock_mins` | `false`, `10` | Pro: refuse an agent's edit to a file another agent is changing; a lock lapses after this many quiet minutes. |
 | `protected_paths` | secrets and keys (see Settings > Pro) | Paths agents may never read or change. A pattern with `/` or `~` matches the full path, one without matches the file name in any folder, `!` makes an exception, `*` matches anything. Empty = off (the app's own folder stays protected). Pro. |
 | `require_registration` | `false` | Only accept agents that called `POST /register`. |
 | `schedules` | `[]` | Pro: commands to start at set times. Each has `name`, `cmd`, `dir`, `time` (`"HH:MM"`, local), `every_mins` (0 = once a day at `time`), `days` (0 = Monday … 6 = Sunday, empty = every day), `skip_if_running` and `enabled`. |
