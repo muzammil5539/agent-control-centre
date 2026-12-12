@@ -704,6 +704,9 @@ impl App {
                     );
                 });
             }
+            if let Some(d) = &ap.diff {
+                pro::diff_view(ui, d);
+            }
             ui.horizontal_wrapped(|ui| {
                 if !ap.options.is_empty() {
                     for o in &ap.options {

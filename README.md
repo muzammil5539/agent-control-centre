@@ -69,6 +69,9 @@ Compact mode, and an agent launched from the HUD with its output:
   alerted on. A held agent's tool calls and approval requests are denied, and its process is paused or stopped when
   the HUD can reach it, until you click **Let it continue** on its card or Resume. Claude Code reports cost at the
   end of each turn, so it is held from its next tool call. The alerts themselves are free.
+- **Diff in the approval** *(Pro)*. When Claude Code asks to edit or write a file, the approval shows the lines it
+  would add and remove, with a few lines around them, so you approve the change and not just a file name. The
+  diff is shown only, never saved to history.
 - **Daily digest** *(Pro)*. Once a day, at an hour you pick, one message to your webhooks with what ran, what
   failed, approvals and what it cost. Quiet days send nothing. Agent names and failure messages go only to webhooks
   with details on. `acc digest` prints the same summary in a terminal (`--send` posts it).
@@ -164,6 +167,7 @@ Everything above is free except the items marked *Pro*:
 | Alerts | Slack, Discord, ntfy (phone push) or any JSON endpoint |
 | Protected files | Agents can't touch secrets and keys, even after a mistaken Approve |
 | Automatic actions | Pause, stop or restart an agent past its budget or when it looks stuck |
+| Diff in the approval | See the lines a file edit changes before you approve it |
 | Daily digest | One summary a day to Slack, Discord or your phone |
 | Audit log export | Every decision as CSV or JSON |
 

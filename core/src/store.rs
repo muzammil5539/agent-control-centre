@@ -360,6 +360,7 @@ pub struct Event {
     pub detail: Option<String>,      // the exact action awaiting approval (shown in full)
     pub expires_in: Option<u32>,     // approval lifetime in seconds
     pub options: Vec<String>,        // a question with choices instead of approve / deny
+    pub diff: Option<String>,        // Pro: the lines a file edit changes, shown with the approval
     pub notify: Option<bool>,        // force a native notification for this event
     pub protocol_version: Option<u32>, // envelope: only 1 is understood
     pub event_id: Option<String>,    // envelope: a repeated id is ignored (safe retries)
@@ -430,6 +431,8 @@ pub struct Approval {
     pub auto: bool, // approved by one of the user's allow rules
     /// Denied before anyone was asked: it names a protected file (Pro). Can't be approved.
     pub blocked: Option<String>,
+    /// Pro: the lines a file edit changes. Shown with the request, never written to disk.
+    pub diff: Option<String>,
 }
 
 impl Approval {
@@ -1079,6 +1082,10 @@ impl Store {
                 expired: false,
                 auto,
                 blocked: blocked.clone(),
+                diff: e
+                    .diff
+                    .filter(|d| !d.is_empty() && crate::license::current().pro())
+                    .map(|d| clip(d, 20_000)),
             });
             if let Some(a) = self.agents.get_mut(&id) {
                 a.approval = if blocked.is_some() {
@@ -1629,6 +1636,28 @@ mod tests {
         s.apply(ev("agent.completed", "a")).unwrap();
         assert_eq!((notices(&mut s), s.agents["a"].progress), (1, 100));
         assert_eq!(s.apply(ev("bogus", "a")), Err(Error::UnknownEvent));
+    }
+
+    #[test]
+    fn a_file_edit_shows_its_diff_but_history_and_export_never_hold_it() {
+        let mut s = Store::default();
+        s.apply(Event {
+            diff: Some("- let key = 1;\n+ let key = 2;".into()),
+            ..ask("a", "r1", "Edit: /w/src/main.rs")
+        })
+        .unwrap();
+        assert_eq!(
+            s.approvals[0].diff.as_deref(),
+            Some("- let key = 1;\n+ let key = 2;")
+        );
+        assert!(s.history.iter().all(|e| !e.message.contains("let key")));
+        assert!(!s.export().to_string().contains("let key"));
+        s.apply(Event {
+            diff: Some(String::new()),
+            ..ask("a", "r2", "Edit: /w/x")
+        })
+        .unwrap();
+        assert_eq!(s.approvals[1].diff, None);
     }
 
     #[test]

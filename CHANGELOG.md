@@ -19,6 +19,9 @@
   any gate and even when the HUD is closed; the HUD denies matching approval requests from other agents
   before they reach you, so a mistaken Approve can't let them through. `protected_paths` in
   `config.json` or Settings > Protected files; recorded as `approval.blocked` in history and the audit export.
+- **Diff in the approval (Pro).** `acc hook` sends the lines an Edit, MultiEdit or Write would change (Write is
+  compared with the file on disk) as `diff` on `approval.required`; the HUD shows them under the request in green
+  and red. Not part of the action hash, not in history, exports or webhooks.
 - **Daily digest (Pro).** `digest` and `digest_hour` send one summary a day to the webhooks: agents, finished
   and failed runs, approvals, rule holds, conflicts and spend. Spend increases are logged to `usage.jsonl` for it.
   `acc digest [--hours N] [--send]` prints or sends it. Settings has a Send now button.

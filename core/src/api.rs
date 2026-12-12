@@ -123,7 +123,7 @@ impl Api {
             ("GET", ["approvals"]) => (
                 200,
                 s.pending_approvals()
-                    .map(|a| json!({"approval_id": a.id, "agent_id": a.agent_id, "detail": a.detail, "options": a.options,
+                    .map(|a| json!({"approval_id": a.id, "agent_id": a.agent_id, "detail": a.detail, "diff": a.diff, "options": a.options,
                         "risk": a.risk.label(), "action_hash": a.hash, "expires_in": a.remaining().as_secs()}))
                     .collect(),
             ),
