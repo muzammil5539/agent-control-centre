@@ -59,6 +59,18 @@ pub fn ask_with(
     options: &[String],
     timeout: u32,
 ) -> Option<String> {
+    ask_full(agent_id, name, detail, options, None, timeout)
+}
+
+/// `ask_with`, plus the lines a file edit changes, shown beside the request (Pro).
+pub fn ask_full(
+    agent_id: &str,
+    name: Option<&str>,
+    detail: &str,
+    options: &[String],
+    diff: Option<&str>,
+    timeout: u32,
+) -> Option<String> {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
@@ -67,6 +79,9 @@ pub fn ask_with(
     let mut e = json!({"event": "approval.required", "agent_id": agent_id, "approval_id": id, "detail": detail, "expires_in": timeout, "options": options});
     if let Some(n) = name {
         e["name"] = n.into();
+    }
+    if let Some(d) = diff {
+        e["diff"] = d.into();
     }
     if !post(&e) {
         return None;
@@ -115,6 +130,13 @@ pub fn protected_hit(v: &Value, patterns: &[String]) -> Option<String> {
         &crate::protect::tool_paths(&input),
         cwd,
     )
+}
+
+/// Why the HUD is holding an agent, if it is.
+pub fn held(agent_id: &str) -> Option<String> {
+    let (code, body) = request("GET", &format!("/agents/{agent_id}"), "")?;
+    let v: Value = serde_json::from_str(&body).ok()?;
+    (code == 200).then(|| v["hold"].as_str().map(String::from))?
 }
 
 /// The hook answer that stops a tool call on a protected file.
@@ -428,6 +450,7 @@ const USAGE: &str = "usage: acc emit <event> <agent_id> [--name N] [--task T] [-
        acc status | acc export [--out FILE]   (print agents / a diagnostic report as JSON)
        acc token   (print the path of the API token file)
        acc audit [--since DAYS] [--format csv|json] [--out FILE]   (approvals, answers and controls; Pro)
+       acc digest [--hours N] [--send]   (summary of the last N hours, default 24; --send posts it to your webhooks; Pro)
        acc license [status | activate KEY | deactivate]
        acc webhook-test URL [--kind slack|discord|ntfy|json]   (send a sample alert)";
 
@@ -468,16 +491,53 @@ pub fn main() {
                 println!("{}", deny_json(&path));
                 return;
             }
+            // Held by a budget or stuck-agent rule (Pro): denied until the user lets it continue.
+            if pre && let Some(why) = held(e["agent_id"].as_str().unwrap_or("")) {
+                println!(
+                    "{}",
+                    json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                        "permissionDecisionReason": format!("Paused by Agent Control Centre: {why}. Stop here and tell the user; they can let you continue from the HUD.")}})
+                );
+                return;
+            }
+            // Deny rules (Pro): refused whatever the gate, before anyone is asked.
+            let what = describe(&v);
+            if pre
+                && crate::license::current().pro()
+                && let Some(rule) = crate::rules::denied(&cfg.deny_patterns, &what)
+            {
+                let mut ask = json!({"event": "approval.required", "agent_id": e["agent_id"], "name": e["name"],
+                    "approval_id": format!("{}-rule-{}", e["agent_id"].as_str().unwrap_or("claude"), crate::store::now_secs()),
+                    "detail": what, "expires_in": 5});
+                if let Some(w) = e.get("workspace") {
+                    ask["workspace"] = w.clone();
+                }
+                post(&ask); // the HUD records and denies it by the same rule
+                println!(
+                    "{}",
+                    json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                        "permissionDecisionReason": format!("Denied by a rule in Agent Control Centre ({rule}). Don't try another way to do this; ask the user.")}})
+                );
+                return;
+            }
             if pre && gate_applies(&gate, tool) {
                 let (id, name) = (
                     e["agent_id"].as_str().unwrap_or("claude"),
                     e["name"].as_str(),
                 );
-                let (decision, why) = match ask(id, name, &describe(&v), timeout) {
-                    Verdict::Approved => ("allow", "Approved in Agent Control Centre"),
-                    Verdict::Denied => ("deny", "Denied in Agent Control Centre"),
-                    Verdict::Unanswered => return, // fall back to the agent's own prompt
-                };
+                // Diff in the approval (Pro): the lines a file edit would change
+                let diff = crate::license::current()
+                    .pro()
+                    .then(|| crate::diff::for_tool(&v))
+                    .flatten();
+                let (decision, why) =
+                    match ask_full(id, name, &describe(&v), &[], diff.as_deref(), timeout)
+                        .as_deref()
+                    {
+                        Some("approved") => ("allow", "Approved in Agent Control Centre"),
+                        Some("denied") => ("deny", "Denied in Agent Control Centre"),
+                        _ => return, // fall back to the agent's own prompt
+                    };
                 println!(
                     "{}",
                     json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": decision, "permissionDecisionReason": why}})
@@ -599,6 +659,7 @@ pub fn main() {
             None => std::process::exit(1),
         },
         Some("audit") => std::process::exit(audit(&args)),
+        Some("digest") => std::process::exit(digest_cmd(&args)),
         Some("license") => std::process::exit(license_cmd(&args)),
         Some("webhook-test") if args.len() >= 2 => std::process::exit(webhook_test(&args)),
         _ => eprintln!("{USAGE}"),
@@ -649,6 +710,46 @@ fn audit(args: &[String]) -> i32 {
         None => {
             print!("{body}");
             0
+        }
+    }
+}
+
+fn digest_cmd(args: &[String]) -> i32 {
+    let status = crate::license::current();
+    if !status.pro() {
+        eprintln!(
+            "acc digest is a Pro feature ({}). `acc license activate KEY` unlocks it.",
+            status.label()
+        );
+        return 1;
+    }
+    let Some(dir) = crate::config::data_dir() else {
+        eprintln!("acc digest: no data directory");
+        return 1;
+    };
+    let hours = match flag(args, "--hours").map(|h| h.parse::<u64>()) {
+        Some(Ok(h)) if h > 0 => h,
+        Some(_) => {
+            eprintln!("acc digest: --hours takes a number above 0");
+            return 1;
+        }
+        None => 24,
+    };
+    let (now, offset) = (crate::store::now_secs(), crate::digest::local_offset());
+    let d = crate::digest::from_dir(&dir, now.saturating_sub(hours * 3600), now + 1);
+    let n = crate::digest::notice(&d, &crate::digest::label(now, offset));
+    println!("{}\n{}", n.title, n.body);
+    if !args.iter().any(|a| a == "--send") {
+        return 0;
+    }
+    match crate::digest::send(&crate::config::Config::load().0.webhooks, &n) {
+        Ok(k) => {
+            eprintln!("sent to {k} webhook{}", if k == 1 { "" } else { "s" });
+            0
+        }
+        Err(e) => {
+            eprintln!("acc digest: {e}");
+            1
         }
     }
 }

@@ -33,9 +33,9 @@ All routes live under `/api/v1`. The bare form (`/event`, `/agents`, …) still 
 | POST | `/api/v1/register` | Ask the HUD for an agent id. Body: `name`, `capabilities` (list), `workspace`, `pid`, all optional. Returns `{"agent_id": "a-…"}`. |
 | POST | `/api/v1/event` | Send one event (body ≤ 64 KiB, else `413`). |
 | GET | `/api/v1/agents` | All agents. |
-| GET | `/api/v1/agents/<id>` | One agent: `status`, `execution`, `connection`, `task`, `message`, `progress`, `approval`, `pid`, `capabilities`, `workspace`, `usage`, `last_seen`. |
+| GET | `/api/v1/agents/<id>` | One agent: `status`, `execution`, `connection`, `task`, `message`, `progress`, `approval`, `pid`, `capabilities`, `workspace`, `usage`, `last_seen`, `hold` (why Pro automatic actions are holding it, or `null`). |
 | POST | `/api/v1/agents/<id>/command` | `{"action": "pause" \| "resume" \| "stop"}`. Only for agents launched from the HUD (`409` otherwise). |
-| GET | `/api/v1/approvals` | Open requests with the exact `detail`, `options`, `risk`, `action_hash`, `expires_in`. |
+| GET | `/api/v1/approvals` | Open requests with the exact `detail`, `diff` (Pro, or `null`), `options`, `risk`, `action_hash`, `expires_in`. |
 | GET | `/api/v1/approvals/<id>` | `{"status": "pending" \| "approved" \| "denied" \| "answered" \| "expired", "choice": …, "action_hash": …}` |
 | GET | `/api/v1/history?after=<seq>&agent=<id>&limit=<n>` | Activity entries with `seq` greater than `after`, oldest first. Poll with the last `seq` you saw for a gap-free feed. |
 | GET | `/api/v1/notifications` | Notification history, including ones your preferences silenced (`shown: false`). |
@@ -127,6 +127,8 @@ State rules (`next_status` in `core/src/store.rs`, tested for every status and e
    Re-sending it with a different `detail` replaces the request: the old one is recorded as superseded and
    can no longer be answered.
 2. The HUD shows `detail` exactly as sent, with a risk level and a countdown (default 300 s, range 5–86400).
+   With Pro, an optional `diff` (lines starting `+ `, `- ` or two spaces) is shown under it as the changes the
+   action makes. It is shown only: it is not part of `action_hash` and is never written to history or exports.
 3. Poll `GET /api/v1/approvals/<approval_id>` until it is no longer `pending`. Check that `action_hash`
    is the hash of what you sent (FNV-1a 64 of `detail`, hex) before acting on the answer.
 4. `approved` or `denied` is the user's decision. `expired` means nobody answered: treat it as **not approved**.

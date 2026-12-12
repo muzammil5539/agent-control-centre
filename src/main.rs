@@ -53,6 +53,38 @@ fn flush(store: &Mutex<Store>) -> bool {
     any
 }
 
+/// Send the daily digest (Pro) if it is due. Runs on its own thread: a slow webhook must not
+/// hold up the ticker.
+fn digest(store: &Arc<Mutex<Store>>) {
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    let Some(dir) = acc_core::config::data_dir() else {
+        return;
+    };
+    let cfg = store.lock().unwrap().cfg.clone();
+    if !cfg.digest || BUSY.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let s = store.clone();
+    std::thread::spawn(move || {
+        let now = acc_core::store::now_secs();
+        let out = acc_core::digest::run_due(&dir, &cfg, now, acc_core::digest::local_offset());
+        match out {
+            acc_core::digest::Outcome::Sent(n) => log::info("digest sent", json!({"webhooks": n})),
+            acc_core::digest::Outcome::Failed(e) => {
+                log::warn("digest failed", json!({"error": e}));
+                s.lock().unwrap().notify(
+                    "acc-digest",
+                    "The daily digest could not be sent".into(),
+                    e,
+                    acc_core::store::Severity::Warning,
+                );
+            }
+            _ => {}
+        }
+        BUSY.store(false, Ordering::SeqCst);
+    });
+}
+
 /// Stop managed processes and write state. Safe to call more than once.
 pub fn shutdown(store: &Mutex<Store>, procs: &Mutex<Procs>) {
     procs.lock().unwrap().stop_all();
@@ -161,27 +193,33 @@ fn main() -> eframe::Result {
             // keep working while the window is hidden. Lock order everywhere: procs, then store.
             std::thread::spawn({
                 let (s, procs, wake) = (s.clone(), procs.clone(), wake.clone());
-                move || loop {
-                    if TERMINATE.load(Ordering::SeqCst) {
-                        shutdown(&s, &procs);
-                        std::process::exit(0);
-                    }
-                    let exited = {
-                        let mut p = procs.lock().unwrap();
+                move || {
+                    for tick in 0u64.. {
+                        if TERMINATE.load(Ordering::SeqCst) {
+                            shutdown(&s, &procs);
+                            std::process::exit(0);
+                        }
                         let exited = {
-                            let mut st = s.lock().unwrap();
-                            st.sweep(1.0);
-                            let e = p.reap(&mut st);
-                            st.save_agents();
-                            e
+                            let mut p = procs.lock().unwrap();
+                            let exited = {
+                                let mut st = s.lock().unwrap();
+                                st.sweep(1.0);
+                                let e = p.reap(&mut st);
+                                st.save_agents();
+                                e
+                            };
+                            p.enforce(&s, &wake); // pauses, stops and restarts asked for by Pro rules
+                            p.drain_queue(&s, &wake);
+                            exited
                         };
-                        p.drain_queue(&s, &wake);
-                        exited
-                    };
-                    if flush(&s) || exited {
-                        wake();
+                        if tick % 60 == 10 {
+                            digest(&s);
+                        }
+                        if flush(&s) || exited {
+                            wake();
+                        }
+                        std::thread::sleep(Duration::from_secs(1));
                     }
-                    std::thread::sleep(Duration::from_secs(1));
                 }
             });
 

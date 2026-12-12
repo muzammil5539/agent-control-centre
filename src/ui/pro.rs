@@ -1,7 +1,8 @@
 //! Settings panels for Pro features. Kept apart from the main layout so each one is a single
 //! call from `ui.rs`.
-use super::{AMBER, DIM, Kind, button, dim, dim_mono, section};
+use super::{ACCENT, AMBER, DANGER, DIM, FG, Kind, button, dim, dim_mono, section, well};
 use acc_core::config::Config;
+use acc_core::store::Agent;
 use eframe::egui::{self, RichText};
 
 /// Protected files: paths no agent may read or change, even after a mistaken Approve.
@@ -49,4 +50,249 @@ pub fn protected_files(ui: &mut egui::Ui, cfg: &mut Config, pro: bool) {
                 .color(AMBER),
         );
     }
+}
+
+/// On an agent card: why a Pro rule is holding it, with a button to let it continue.
+/// Returns true when the button was clicked.
+pub fn hold_note(ui: &mut egui::Ui, a: &Agent) -> bool {
+    let Some(why) = &a.hold else { return false };
+    let mut go = false;
+    ui.horizontal_wrapped(|ui| {
+        ui.label(
+            RichText::new(format!("Held: {why}"))
+                .size(12.0)
+                .color(AMBER),
+        );
+        go = button(ui, "Let it continue", Kind::Ghost)
+            .on_hover_text("Its tool calls and requests are denied until you do")
+            .clicked();
+    });
+    go
+}
+
+/// Diff in the approval: the lines a file edit changes, added in green and removed in red.
+pub fn diff_view(ui: &mut egui::Ui, diff: &str) {
+    egui::CollapsingHeader::new(RichText::new("Changes").size(12.0).color(DIM))
+        .id_salt(("diff", diff.len(), diff.lines().next().unwrap_or("")))
+        .default_open(true)
+        .show(ui, |ui| {
+            well(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .max_height(260.0)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        for l in diff.lines() {
+                            let color = match l.chars().next() {
+                                Some('+') => ACCENT,
+                                Some('-') => DANGER,
+                                Some('(') => AMBER,
+                                _ => DIM,
+                            };
+                            let color = if l.starts_with("  ") {
+                                FG.gamma_multiply(0.7)
+                            } else {
+                                color
+                            };
+                            ui.label(RichText::new(l).monospace().size(11.5).color(color));
+                        }
+                    });
+            });
+        });
+}
+
+/// What the Decisions list says about a request denied before anyone was asked.
+pub fn blocked_label(why: Option<&str>) -> &'static str {
+    match why {
+        Some(w) if w.starts_with("deny rule") => "denied by rule",
+        Some(w) if w.starts_with("held") => "blocked: agent held",
+        _ => "blocked: protected file",
+    }
+}
+
+/// Deny rules: requests refused before anyone is asked, whatever the gate.
+pub fn deny_rules(ui: &mut egui::Ui, cfg: &mut Config, pro: bool) {
+    section(ui, "DENY RULES (PRO)", DIM);
+    dim(
+        ui,
+        "Requests that match are refused at once, without asking you, even when the gate is off or the HUD is \
+         closed. A deny rule wins over an allow rule. Start with * to catch a command after cd or &&.",
+    );
+    let mut drop = None;
+    for (i, p) in cfg.deny_patterns.iter().enumerate() {
+        ui.horizontal_wrapped(|ui| {
+            if button(ui, "Remove", Kind::Ghost).clicked() {
+                drop = Some(i);
+            }
+            dim_mono(ui, p);
+        });
+    }
+    if let Some(i) = drop {
+        cfg.deny_patterns.remove(i);
+    }
+    let id = ui.scope_id().with("deny-new");
+    let mut new: String = ui.data_mut(|d| d.get_temp(id).unwrap_or_default());
+    ui.horizontal_wrapped(|ui| {
+        ui.add(
+            egui::TextEdit::singleline(&mut new)
+                .hint_text("*git push --force*")
+                .desired_width(220.0)
+                .font(egui::TextStyle::Monospace),
+        );
+        if button(ui, "Add deny rule", Kind::Ghost).clicked() && !new.trim().is_empty() {
+            cfg.deny_patterns
+                .push(std::mem::take(&mut new).trim().to_string());
+        }
+    });
+    ui.data_mut(|d| d.insert_temp(id, new));
+    if !pro && !cfg.deny_patterns.is_empty() {
+        ui.label(
+            RichText::new("Deny rules are off until a Pro licence is active.")
+                .size(12.0)
+                .color(AMBER),
+        );
+    }
+}
+
+/// Rule packs: ready-made allow and deny rules, added in one click.
+pub fn rule_packs(ui: &mut egui::Ui, cfg: &mut Config, pro: bool) {
+    section(ui, "RULE PACKS (PRO)", DIM);
+    for p in &acc_core::rules::PACKS {
+        ui.horizontal_wrapped(|ui| {
+            let have = acc_core::rules::has_pack(p, &cfg.allow_patterns, &cfg.deny_patterns);
+            if have {
+                ui.label(RichText::new("Added").size(12.0).color(DIM));
+            } else if ui
+                .add_enabled(pro, egui::Button::new("Add"))
+                .on_disabled_hover_text("Rule packs need a Pro licence")
+                .clicked()
+            {
+                acc_core::rules::add_pack(p, &mut cfg.allow_patterns, &mut cfg.deny_patterns);
+            }
+            ui.label(RichText::new(p.name).size(12.5).color(FG));
+            dim(ui, p.about);
+        });
+    }
+    dim(
+        ui,
+        "Packs add rules to the lists above, where you can remove any of them. Allow rules never approve \
+         high-risk actions or a command chained with &&, ; or |.",
+    );
+}
+
+/// Budget caps and stuck agents: what happens past a limit.
+pub fn automatic_actions(ui: &mut egui::Ui, cfg: &mut Config, pro: bool) {
+    section(ui, "AUTOMATIC ACTIONS (PRO)", DIM);
+    num_row(ui, "tokens an agent may use (0 = off)", |ui| {
+        ui.add(
+            egui::DragValue::new(&mut cfg.budget_tokens)
+                .range(0..=u64::MAX)
+                .speed(1000.0),
+        )
+    });
+    action_box(
+        ui,
+        "Past its budget (USD or tokens)",
+        &mut cfg.budget_action,
+        &["alert", "pause", "stop"],
+    );
+    num_row(
+        ui,
+        "minutes without progress before an agent counts as stuck (0 = off)",
+        |ui| ui.add(egui::DragValue::new(&mut cfg.stuck_mins).range(0..=10_000)),
+    );
+    action_box(
+        ui,
+        "When an agent is stuck",
+        &mut cfg.stuck_action,
+        &["alert", "pause", "stop", "restart"],
+    );
+    dim(
+        ui,
+        "Pause and stop hold the agent: its tool calls and approval requests are denied until you let it \
+         continue, and its process is paused or stopped when the HUD can reach it. Restart works for agents \
+         launched from the HUD. Alerts are free; the actions need Pro.",
+    );
+    if !pro && (cfg.budget_action != "alert" || cfg.stuck_action != "alert") {
+        ui.label(
+            RichText::new("Automatic actions are off until a Pro licence is active. You still get the alerts.")
+                .size(12.0)
+                .color(AMBER),
+        );
+    }
+}
+
+/// Daily digest: one summary a day to the webhooks above.
+pub fn daily_digest(ui: &mut egui::Ui, cfg: &mut Config, pro: bool) {
+    section(ui, "DAILY DIGEST (PRO)", DIM);
+    ui.horizontal(|ui| {
+        ui.checkbox(
+            &mut cfg.digest,
+            "Send a summary of the day to my webhooks at",
+        );
+        ui.add(
+            egui::DragValue::new(&mut cfg.digest_hour)
+                .range(0..=23)
+                .suffix(":00"),
+        );
+    });
+    dim(
+        ui,
+        "What ran, what failed, approvals and what it cost, once a day while the HUD is open (or later the \
+         same day if it was closed). Quiet days send nothing. Agent names and failure messages are sent only \
+         to webhooks with details turned on. `acc digest` prints it in a terminal.",
+    );
+    let id = ui.scope_id().with("digest-msg");
+    let mut msg: Option<Result<String, String>> =
+        ui.data_mut(|d| d.get_temp(id).unwrap_or_default());
+    if button(ui, "Send today's digest now", Kind::Ghost).clicked() {
+        msg = Some(if !pro {
+            Err("The daily digest needs a Pro licence.".into())
+        } else if let Some(dir) = acc_core::config::data_dir() {
+            // one short round of requests, like Send test: at most the webhook timeout
+            let now = acc_core::store::now_secs();
+            let offset = acc_core::digest::local_offset();
+            let d = acc_core::digest::from_dir(&dir, now.saturating_sub(86_400), now + 1);
+            let n = acc_core::digest::notice(&d, &acc_core::digest::label(now, offset));
+            acc_core::digest::send(&cfg.webhooks, &n).map(|k| {
+                format!(
+                    "Digest sent to {k} webhook{}.",
+                    if k == 1 { "" } else { "s" }
+                )
+            })
+        } else {
+            Err("No data folder, so there is no history to sum up.".into())
+        });
+    }
+    match &msg {
+        Some(Ok(m)) => dim(ui, m.clone()),
+        Some(Err(e)) => {
+            ui.label(RichText::new(e).size(12.0).color(DANGER));
+        }
+        None => {}
+    }
+    ui.data_mut(|d| d.insert_temp(id, msg));
+    if !pro && cfg.digest {
+        ui.label(
+            RichText::new("The digest is off until a Pro licence is active.")
+                .size(12.0)
+                .color(AMBER),
+        );
+    }
+}
+
+fn num_row(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui) -> egui::Response) {
+    ui.horizontal_wrapped(|ui| {
+        add(ui);
+        ui.label(RichText::new(label).size(12.0));
+    });
+}
+
+fn action_box(ui: &mut egui::Ui, label: &str, value: &mut String, options: &[&str]) {
+    egui::ComboBox::from_label(label)
+        .selected_text(value.as_str())
+        .show_ui(ui, |ui| {
+            for o in options {
+                ui.selectable_value(value, o.to_string(), *o);
+            }
+        });
 }

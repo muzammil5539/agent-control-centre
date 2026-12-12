@@ -582,6 +582,7 @@ enum Act {
     Remove(String),
     Clear,
     Mute(String, bool),
+    Release(String), // let an agent held by a budget or stuck rule continue
 }
 
 /// What a Save as box sends back: the file written, None when cancelled, or an error.
@@ -889,6 +890,7 @@ impl App {
                         }
                     }
                     Act::Restart(id) => restart.extend(p.spec(&id).cloned()),
+                    Act::Release(id) => s.release(&id),
                     Act::Mute(id, on) => {
                         s.cfg.muted_agents.retain(|m| *m != id);
                         if on {
@@ -1003,6 +1005,9 @@ impl App {
                 } else {
                     ui.label(RichText::new(&a.message).color(DIM).size(12.0));
                 }
+            }
+            if pro::hold_note(ui, a) {
+                acts.push(Act::Release(id.into()));
             }
             if a.progress > 0 || a.status == Status::Done {
                 bar(ui, a.progress as f32, col);
@@ -1142,6 +1147,9 @@ impl App {
                         .wrap(),
                     );
                 });
+            }
+            if let Some(d) = &ap.diff {
+                pro::diff_view(ui, d);
             }
             ui.horizontal_wrapped(|ui| {
                 if !ap.options.is_empty() {
@@ -1562,7 +1570,9 @@ impl App {
         let now = now_secs();
         for ap in s.approvals.iter().rev().filter(|a| !a.pending()).take(100) {
             let (label, col) = match ap.status() {
-                "denied" if ap.blocked.is_some() => ("blocked: protected file", DANGER),
+                "denied" if ap.blocked.is_some() => {
+                    (pro::blocked_label(ap.blocked.as_deref()), DANGER)
+                }
                 "approved" if ap.auto => ("allowed by rule", ACCENT),
                 "approved" => ("approved", ACCENT),
                 "denied" => ("denied", DANGER),
@@ -2247,6 +2257,9 @@ impl App {
                 });
             });
         });
+        let pro = acc_core::license::current().pro();
+        pro_panel(ui, |ui| pro::deny_rules(ui, cfg, pro));
+        pro_panel(ui, |ui| pro::rule_packs(ui, cfg, pro));
     }
 
     fn pro_page(&mut self, ui: &mut egui::Ui, cfg: &mut Config) {
@@ -2293,6 +2306,7 @@ impl App {
 
         // Pro feature panels from src/ui/pro.rs go here, each in its own card, between the licence and the
         // webhooks. Each panel draws its own heading.
+        pro_panel(ui, |ui| pro::automatic_actions(ui, cfg, status.pro()));
         pro_panel(ui, |ui| pro::protected_files(ui, cfg, status.pro()));
 
         group(ui, "WEBHOOKS", |ui| {
@@ -2393,6 +2407,7 @@ impl App {
                 note(ui, &self.hook_msg);
             });
         });
+        pro_panel(ui, |ui| pro::daily_digest(ui, cfg, status.pro()));
     }
 
     fn data_page(&mut self, ui: &mut egui::Ui, cfg: &mut Config) {
