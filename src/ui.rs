@@ -1720,6 +1720,7 @@ impl App {
             );
         }
         pro::daily_digest(ui, cfg, status.pro());
+        pro::schedules(ui, cfg, status.pro());
 
         section(ui, "DATA", DIM);
         num(

@@ -210,6 +210,46 @@ impl Procs {
         }
     }
 
+    /// Queue the scheduled launches (Pro) due in the local minutes (after, upto]. A schedule
+    /// whose last run is still going, or that is already waiting in the queue, is skipped.
+    /// Returns how many were queued.
+    pub fn schedule(&mut self, store: &Arc<Mutex<Store>>, after: i64, upto: i64) -> usize {
+        if !crate::license::current().pro() {
+            return 0;
+        }
+        let mut s = store.lock().unwrap();
+        let mut queued = 0;
+        for sc in s.cfg.schedules.clone() {
+            if !sc.fires(after, upto) {
+                continue;
+            }
+            let spec = Spec {
+                name: sc.label().to_string(),
+                cmd: sc.cmd.trim().to_string(),
+                dir: sc.dir.trim().to_string(),
+            };
+            let busy = self.queue.contains(&spec)
+                || (sc.skip_if_running
+                    && self
+                        .children
+                        .iter()
+                        .any(|(id, _)| self.specs.get(id) == Some(&spec)));
+            if busy {
+                s.record(
+                    "acc-schedule",
+                    &spec.name,
+                    "schedule.skipped",
+                    "last run still going",
+                );
+                continue;
+            }
+            s.record("acc-schedule", &spec.name, "schedule.fired", &sc.describe());
+            self.queue.push_back(spec);
+            queued += 1;
+        }
+        queued
+    }
+
     /// Carry out the pauses, stops and restarts that Pro rules queued in the store.
     pub fn enforce(&mut self, store: &Arc<Mutex<Store>>, wake: &Wake) {
         let mut restart = vec![];
@@ -648,6 +688,37 @@ mod tests {
         p.reap(&mut store.lock().unwrap());
         p.drain_queue(&store, &wake);
         assert_eq!((p.running(), p.queue.len()), (1, 0));
+        p.stop_all();
+    }
+
+    #[test]
+    fn schedules_queue_once_and_skip_while_the_last_run_is_going() {
+        let wake: Wake = Arc::new(|| {});
+        let store = Arc::new(Mutex::new(Store::default()));
+        let sc = crate::schedule::Schedule {
+            name: "nightly".into(),
+            cmd: "sleep 2".into(),
+            time: "00:10".into(),
+            ..Default::default()
+        };
+        store.lock().unwrap().cfg.schedules = vec![sc];
+        let mut p = Procs::default();
+        assert_eq!(p.schedule(&store, 0, 5), 0); // not yet
+        assert_eq!(p.schedule(&store, 5, 10), 1);
+        assert_eq!(p.queue.len(), 1);
+        assert_eq!(p.schedule(&store, 1440 + 5, 1440 + 10), 0); // still queued: not twice
+        p.drain_queue(&store, &wake);
+        assert_eq!((p.running(), p.queue.len()), (1, 0));
+        assert_eq!(p.schedule(&store, 2880 + 5, 2880 + 10), 0); // still running
+        let events: Vec<String> = {
+            let s = store.lock().unwrap();
+            s.history.iter().map(|e| e.event.clone()).collect()
+        };
+        assert!(events.contains(&"schedule.fired".to_string()));
+        assert_eq!(
+            events.iter().filter(|e| *e == "schedule.skipped").count(),
+            2
+        );
         p.stop_all();
     }
 

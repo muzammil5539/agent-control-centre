@@ -194,6 +194,15 @@ fn main() -> eframe::Result {
             std::thread::spawn({
                 let (s, procs, wake) = (s.clone(), procs.clone(), wake.clone());
                 move || {
+                    // Scheduled agents: the last local minute looked at. Starts at now, so a
+                    // time already past today waits for tomorrow.
+                    let minute = || {
+                        acc_core::schedule::local_minute(
+                            acc_core::store::now_secs(),
+                            acc_core::digest::local_offset(),
+                        )
+                    };
+                    let mut seen = minute();
                     for tick in 0u64.. {
                         if TERMINATE.load(Ordering::SeqCst) {
                             shutdown(&s, &procs);
@@ -209,6 +218,15 @@ fn main() -> eframe::Result {
                                 e
                             };
                             p.enforce(&s, &wake); // pauses, stops and restarts asked for by Pro rules
+                            if tick.is_multiple_of(10) {
+                                let m = minute();
+                                if m > seen {
+                                    p.schedule(&s, seen, m);
+                                    seen = m;
+                                } else if m < seen - 120 {
+                                    seen = m; // clock set back a long way; a DST hour just waits
+                                }
+                            }
                             p.drain_queue(&s, &wake);
                             exited
                         };

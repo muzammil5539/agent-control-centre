@@ -12,6 +12,7 @@ pub mod log;
 pub mod procs;
 pub mod protect;
 pub mod rules;
+pub mod schedule;
 pub mod sdk;
 pub mod store;
 pub mod usage;
