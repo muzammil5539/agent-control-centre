@@ -28,6 +28,10 @@
 - **Diff in the approval (Pro).** `acc hook` sends the lines an Edit, MultiEdit or Write would change (Write is
   compared with the file on disk) as `diff` on `approval.required`; the HUD shows them under the request in green
   and red. Not part of the action hash, not in history, exports or webhooks.
+- **Cost reports (Pro).** Spend by project, model, agent and day from `usage.jsonl`, with month to date and a
+  forecast for the month. `acc report [--days N] [--format text|csv|json] [--out FILE]`; Settings > Cost report
+  with a CSV export. `acc hook` now sends per-model totals (`models` on `resource.updated`), and spend lines
+  record the model.
 - **Scheduled agents (Pro).** `schedules` start a command at a local time on chosen days, or every N minutes,
   through the launch queue (so `max_parallel` applies). A run is skipped while the last one is still going or
   queued; times missed while the HUD was closed are skipped. Recorded as `schedule.fired` and `schedule.skipped`.

@@ -409,6 +409,105 @@ pub fn schedules(ui: &mut egui::Ui, cfg: &mut Config, pro: bool) {
     }
 }
 
+/// Cost report: what agents spent, by project and model, and where the month is heading.
+pub fn cost_report(ui: &mut egui::Ui, pro: bool) {
+    use acc_core::report::{self, Report};
+    section(ui, "COST REPORT (PRO)", DIM);
+    if !pro {
+        dim(
+            ui,
+            "Spend by project, model, agent and day, with a forecast for the month. Part of Pro.",
+        );
+        return;
+    }
+    let Some(dir) = acc_core::config::data_dir() else {
+        dim(ui, "No data folder, so there is no spend to report.");
+        return;
+    };
+    let id = ui.scope_id().with("cost-report");
+    type Cached = (u64, f64, Option<Report>, Option<Result<String, String>>);
+    let (mut days, mut at, mut cached, mut msg): Cached =
+        ui.data_mut(|d| d.get_temp(id).unwrap_or((30, 0.0, None, None)));
+    ui.horizontal(|ui| {
+        for d in [7u64, 30, 90] {
+            if ui
+                .selectable_label(days == d, format!("{d} days"))
+                .clicked()
+            {
+                days = d;
+                cached = None;
+            }
+        }
+    });
+    let now = ui.input(|i| i.time);
+    if cached.is_none() || now - at > 30.0 {
+        let offset = acc_core::digest::local_offset();
+        cached = Some(report::from_dir(
+            &dir,
+            days,
+            acc_core::store::now_secs(),
+            offset,
+        ));
+        at = now;
+    }
+    let r = cached.clone().unwrap_or_default();
+    ui.label(
+        RichText::new(format!("${:.2} in the last {days} days", r.cost_usd))
+            .color(FG)
+            .strong(),
+    );
+    dim(
+        ui,
+        format!(
+            "This month: ${:.2} so far, on pace for ${:.2}.",
+            r.month_to_date, r.forecast_month
+        ),
+    );
+    for (title, rows) in [("By project", &r.by_project), ("By model", &r.by_model)] {
+        if rows.is_empty() {
+            continue;
+        }
+        dim(ui, title);
+        well(ui, |ui| {
+            for row in rows.iter().take(5) {
+                ui.horizontal(|ui| {
+                    let share = if r.cost_usd > 0.0 {
+                        (row.cost_usd / r.cost_usd) as f32
+                    } else {
+                        0.0
+                    };
+                    ui.add(
+                        egui::ProgressBar::new(share)
+                            .desired_width(60.0)
+                            .fill(ACCENT),
+                    );
+                    ui.label(RichText::new(format!("${:.2}", row.cost_usd)).color(FG));
+                    dim_mono(ui, row.key.clone());
+                });
+            }
+        });
+    }
+    if r.cost_usd == 0.0 {
+        dim(
+            ui,
+            "No spend yet. Claude Code sessions report it through the hook; other agents send \
+             tokens and cost_usd with their events.",
+        );
+    }
+    if button(ui, "Export cost report (CSV)", Kind::Ghost).clicked() {
+        msg = Some(report::export_to_file(&r).map(|p| format!("Saved to {}", p.display())));
+    }
+    match &msg {
+        Some(Ok(m)) => dim(ui, m.clone()),
+        Some(Err(e)) => {
+            ui.label(RichText::new(e).size(12.0).color(DANGER));
+        }
+        None => {}
+    }
+    dim(ui, "`acc report` prints the full report in a terminal.");
+    ui.data_mut(|d| d.insert_temp(id, (days, at, cached, msg)));
+}
+
 fn num_row(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui) -> egui::Response) {
     ui.horizontal(|ui| {
         add(ui);

@@ -1721,6 +1721,7 @@ impl App {
         }
         pro::daily_digest(ui, cfg, status.pro());
         pro::schedules(ui, cfg, status.pro());
+        pro::cost_report(ui, status.pro());
 
         section(ui, "DATA", DIM);
         num(

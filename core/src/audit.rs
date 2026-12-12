@@ -75,7 +75,7 @@ fn risk_label(e: &Entry) -> &'static str {
     }
 }
 
-fn csv_field(s: &str) -> String {
+pub(crate) fn csv_field(s: &str) -> String {
     // a leading = + - @ would run as a formula when the file is opened in a spreadsheet
     let s = if s.starts_with(['=', '+', '-', '@', '\t', '\r']) {
         format!("'{s}")
