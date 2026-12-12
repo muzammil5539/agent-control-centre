@@ -230,5 +230,29 @@ fn three_agents_approval_disconnect_restart() {
         r#"{"hook_event_name":"PreToolUse","session_id":"s1abcdef","cwd":"/w/app","tool_name":"Bash","tool_input":{"command":"cargo test"}}"#,
     );
     assert!(again.trim().is_empty(), "{again}");
+
+    // Deny rules (Pro): refused whatever the gate, recorded as blocked, nobody asked.
+    let cfg_file = dir.join("config.json");
+    let mut c: serde_json::Value = std::fs::read_to_string(&cfg_file)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_else(|| serde_json::json!({}));
+    c["deny_patterns"] = serde_json::json!(["*git push --force*"]);
+    std::fs::write(&cfg_file, c.to_string()).unwrap();
+    locked().cfg.deny_patterns = vec!["*git push --force*".into()];
+    let denied = hook(
+        r#"{"hook_event_name":"PreToolUse","session_id":"s1abcdef","cwd":"/w/app","tool_name":"Bash","tool_input":{"command":"cd /w/app && git push --force origin main"}}"#,
+    );
+    assert!(
+        denied.contains(r#""permissionDecision":"deny""#) && denied.contains("git push --force"),
+        "{denied}"
+    );
+    wait_for("denied by rule", || {
+        locked()
+            .approvals
+            .iter()
+            .any(|x| x.blocked.as_deref() == Some("deny rule *git push --force*"))
+    });
+    assert_eq!(locked().pending_approvals().count(), 0);
     let _ = std::fs::remove_dir_all(&dir);
 }

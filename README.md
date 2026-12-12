@@ -69,6 +69,10 @@ Compact mode, and an agent launched from the HUD with its output:
   alerted on. A held agent's tool calls and approval requests are denied, and its process is paused or stopped when
   the HUD can reach it, until you click **Let it continue** on its card or Resume. Claude Code reports cost at the
   end of each turn, so it is held from its next tool call. The alerts themselves are free.
+- **Rules that answer for you** *(Pro)*. Deny rules refuse matching requests at once, without asking you, even when
+  the gate is off or the HUD is closed, and win over allow rules. Rule packs add ready-made sets in one click:
+  destructive commands, piping downloads into a shell, cloud and database teardown, publishing (deny), and
+  read-only git, Rust, Node and Python checks (allow). Allow rules stay free.
 - **Diff in the approval** *(Pro)*. When Claude Code asks to edit or write a file, the approval shows the lines it
   would add and remove, with a few lines around them, so you approve the change and not just a file name. The
   diff is shown only, never saved to history.
@@ -167,6 +171,7 @@ Everything above is free except the items marked *Pro*:
 | Alerts | Slack, Discord, ntfy (phone push) or any JSON endpoint |
 | Protected files | Agents can't touch secrets and keys, even after a mistaken Approve |
 | Automatic actions | Pause, stop or restart an agent past its budget or when it looks stuck |
+| Deny rules and rule packs | Refuse dangerous commands before anyone is asked; ready-made sets |
 | Diff in the approval | See the lines a file edit changes before you approve it |
 | Daily digest | One summary a day to Slack, Discord or your phone |
 | Audit log export | Every decision as CSV or JSON |
@@ -244,7 +249,8 @@ one JSON object per line). A broken `config.json` falls back to defaults and the
 | `budget_action` | `alert` | `alert`, `pause` or `stop` once an agent is past `budget_usd` or `budget_tokens`. Pause and stop need Pro. |
 | `digest`, `digest_hour` | `false`, `18` | Pro: send a daily summary to your webhooks at or after this local hour. |
 | `stuck_mins`, `stuck_action` | `0` (off), `alert` | Minutes without progress before a running agent counts as stuck, and then `alert`, `pause`, `stop` or `restart` (agents launched from the HUD). All but `alert` need Pro. |
-| `allow_patterns` | `[]` | Actions approved without asking (`*` wildcard). Never high-risk ones. |
+| `allow_patterns` | `[]` | Actions approved without asking (`*` wildcard). Never high-risk ones, and never a command chained with `&&`, `;`, `\|` or `>` unless the rule spells that out. |
+| `deny_patterns` | `[]` | Pro: actions refused before anyone is asked (`*` wildcard), whatever the gate. Win over allow rules. |
 | `protected_paths` | secrets and keys (see Settings) | Paths agents may never read or change. A pattern with `/` or `~` matches the full path, one without matches the file name in any folder, `!` makes an exception, `*` matches anything. Empty = off (the app's own folder stays protected). Pro. |
 | `require_registration` | `false` | Only accept agents that called `POST /register`. |
 | `rate_limit`, `max_parallel` | `300`, `2` | API requests per second; queued launches running at once. |

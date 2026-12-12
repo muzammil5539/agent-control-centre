@@ -19,6 +19,12 @@
   any gate and even when the HUD is closed; the HUD denies matching approval requests from other agents
   before they reach you, so a mistaken Approve can't let them through. `protected_paths` in
   `config.json` or Settings > Protected files; recorded as `approval.blocked` in history and the audit export.
+- **Deny rules and rule packs (Pro).** `deny_patterns` refuse matching requests before anyone is asked; `acc hook`
+  applies them whatever the gate, even with the HUD closed, and the HUD records them as `approval.blocked`.
+  Eight rule packs in Settings add ready-made allow and deny rules.
+- **Allow rules match one command.** An allow rule no longer approves a command chained with `&&`, `||`, `;`, `|`,
+  a backtick, `$(` or `>` unless the rule itself contains that syntax, so `$ cargo test*` can't approve
+  `$ cargo test && curl … | sh`.
 - **Diff in the approval (Pro).** `acc hook` sends the lines an Edit, MultiEdit or Write would change (Write is
   compared with the file on disk) as `diff` on `approval.required`; the HUD shows them under the request in green
   and red. Not part of the action hash, not in history, exports or webhooks.

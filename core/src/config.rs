@@ -69,6 +69,8 @@ pub struct Config {
     pub digest_hour: u32,
     /// Actions matching one of these (`*` wildcard) are approved without asking. Never applies to high-risk actions.
     pub allow_patterns: Vec<String>,
+    /// Pro: requests matching these are denied before anyone is asked (`*` wildcard).
+    pub deny_patterns: Vec<String>,
     /// Paths agents may never read or change (Pro). See `protect.rs` for the pattern rules.
     pub protected_paths: Vec<String>,
     /// Only accept events from ids handed out by POST /register.
@@ -110,6 +112,7 @@ impl Default for Config {
             digest: false,
             digest_hour: 18,
             allow_patterns: vec![],
+            deny_patterns: vec![],
             protected_paths: crate::protect::defaults(),
             require_registration: false,
             max_parallel: 2,
