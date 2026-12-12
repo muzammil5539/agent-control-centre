@@ -199,6 +199,16 @@ pub struct Spend {
     pub agent: String,
     #[serde(default)]
     pub workspace: String,
+    /// Model the spend was on, when the reporter said ("" = not known).
+    #[serde(default)]
+    pub model: String,
+    pub tokens: u64,
+    pub cost_usd: f64,
+}
+
+/// One model's running totals within an agent's session.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ModelUse {
     pub tokens: u64,
     pub cost_usd: f64,
 }
@@ -238,6 +248,9 @@ pub struct Agent {
     pub workspace: String,
     #[serde(default)]
     pub usage: Usage,
+    /// Per-model running totals, when the reporter sends them (cost reports).
+    #[serde(default)]
+    pub models: BTreeMap<String, ModelUse>,
     #[serde(default)]
     pub registered: bool, // id was handed out by POST /register
     #[serde(skip)]
@@ -296,6 +309,7 @@ impl Agent {
             capabilities: vec![],
             workspace: String::new(),
             usage: Usage::default(),
+            models: BTreeMap::new(),
             registered: false,
             log: VecDeque::new(),
             last_seq: 0,
@@ -376,6 +390,8 @@ pub struct Event {
     /// tokens_in / tokens_out / cost_usd are the agent's running totals, not increments
     /// (lets a reporter resend its totals without double counting).
     pub usage_total: Option<bool>,
+    /// With usage_total: the same totals split by model (cost reports).
+    pub models: Option<BTreeMap<String, ModelUse>>,
 }
 
 /// Why an event or request was refused.
@@ -990,15 +1006,41 @@ impl Store {
             } else {
                 (t1 - t0, u.cost_usd - before.cost_usd)
             };
-            (tokens > 0 || cost > 0.0).then(|| Spend {
+            let row = |model: &str, tokens: u64, cost: f64| Spend {
                 ts: now_secs(),
                 agent_id: id.clone(),
                 agent: a.name.clone(),
                 workspace: a.workspace.clone(),
+                model: model.to_string(),
                 tokens,
                 cost_usd: cost,
-            })
+            };
+            let mut rows = vec![];
+            match e.models.as_ref().filter(|_| e.usage_total == Some(true)) {
+                Some(models) if tokens > 0 || cost > 0.0 => {
+                    for (m, now) in models {
+                        let prev = if fresh {
+                            ModelUse::default()
+                        } else {
+                            a.models.get(m).copied().unwrap_or_default()
+                        };
+                        let (t, c) = (
+                            now.tokens.saturating_sub(prev.tokens),
+                            (now.cost_usd - prev.cost_usd).max(0.0),
+                        );
+                        if t > 0 || c > 0.0 {
+                            rows.push(row(m, t, c));
+                        }
+                    }
+                }
+                _ if tokens > 0 || cost > 0.0 => rows.push(row("", tokens, cost)),
+                _ => {}
+            }
+            rows
         };
+        if let Some(models) = e.models.as_ref().filter(|_| e.usage_total == Some(true)) {
+            a.models = models.clone();
+        }
         match kind {
             "tool.failed" | "agent.failed" => a.errors += 1,
             "tool.completed" | "agent.completed" | "agent.started" => {
@@ -1050,7 +1092,7 @@ impl Store {
             a.task.clone(),
             a.workspace.clone(),
         );
-        if let Some(sp) = spend {
+        for sp in spend {
             append_jsonl(&self.dir, "usage.jsonl", &sp);
         }
         if was_lost {
@@ -2218,6 +2260,56 @@ mod tests {
         let d = crate::digest::from_dir(&dir, 0, u64::MAX);
         assert_eq!((d.finished(), d.tokens()), (1, 350));
         assert!((d.cost_usd() - 1.75).abs() < 1e-9);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn spend_is_split_by_model_when_the_reporter_says() {
+        let dir = std::env::temp_dir().join(format!("acc-models-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut s = Store {
+            dir: Some(dir.clone()),
+            ..Default::default()
+        };
+        let m = |o: (u64, f64), h: (u64, f64)| {
+            let mut map = BTreeMap::new();
+            map.insert(
+                "opus".to_string(),
+                ModelUse {
+                    tokens: o.0,
+                    cost_usd: o.1,
+                },
+            );
+            if h.0 > 0 {
+                map.insert(
+                    "haiku".to_string(),
+                    ModelUse {
+                        tokens: h.0,
+                        cost_usd: h.1,
+                    },
+                );
+            }
+            Event {
+                tokens_in: Some(o.0 + h.0),
+                cost_usd: Some(o.1 + h.1),
+                usage_total: Some(true),
+                models: Some(map),
+                ..ev("agent.progress", "a")
+            }
+        };
+        s.apply(m((100, 1.0), (0, 0.0))).unwrap();
+        s.apply(m((150, 1.5), (40, 0.1))).unwrap(); // opus grew, haiku is new
+        let sp: Vec<Spend> = std::fs::read_to_string(dir.join("usage.jsonl"))
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        let got: Vec<(&str, u64)> = sp.iter().map(|x| (x.model.as_str(), x.tokens)).collect();
+        assert_eq!(got, vec![("opus", 100), ("haiku", 40), ("opus", 50)]);
+        let r = crate::report::from_dir(&dir, 1, now_secs(), 0);
+        assert_eq!(r.by_model[0].key, "opus");
+        assert!((r.cost_usd - 1.6).abs() < 1e-9);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

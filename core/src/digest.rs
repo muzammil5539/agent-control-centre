@@ -97,7 +97,7 @@ pub fn build(history: &[Entry], spend: &[Spend], since: u64, until: u64) -> Dige
     d
 }
 
-fn read<T: serde::de::DeserializeOwned>(file: &Path) -> Vec<T> {
+pub(crate) fn read<T: serde::de::DeserializeOwned>(file: &Path) -> Vec<T> {
     std::fs::read_to_string(file)
         .unwrap_or_default()
         .lines()
@@ -116,7 +116,7 @@ fn plural(n: u32, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
-fn tokens(n: u64) -> String {
+pub(crate) fn tokens(n: u64) -> String {
     match n {
         0..1_000 => n.to_string(),
         1_000..1_000_000 => format!("{:.1}k", n as f64 / 1e3),
@@ -347,6 +347,7 @@ mod tests {
             agent_id: id.into(),
             agent: id.to_uppercase(),
             workspace: String::new(),
+            model: String::new(),
             tokens,
             cost_usd: cost,
         }

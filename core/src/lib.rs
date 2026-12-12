@@ -11,6 +11,7 @@ pub mod license;
 pub mod log;
 pub mod procs;
 pub mod protect;
+pub mod report;
 pub mod rules;
 pub mod schedule;
 pub mod sdk;

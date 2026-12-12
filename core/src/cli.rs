@@ -272,13 +272,26 @@ pub fn usage_event(
     if t.total_in() + t.output == 0 {
         return None;
     }
+    let round = |c: f64| (c * 10_000.0).round() / 10_000.0;
+    let models: serde_json::Map<String, Value> = s
+        .by_model
+        .iter()
+        .map(|(m, t)| {
+            let cost = crate::usage::price_for(m, prices).map_or(0.0, |p| t.cost(p));
+            (
+                m.clone(),
+                json!({"tokens": t.total_in() + t.output, "cost_usd": round(cost)}),
+            )
+        })
+        .collect();
     Some(json!({
         "event": "resource.updated",
         "agent_id": e["agent_id"],
         "tokens_in": t.total_in(),
         "tokens_out": t.output,
-        "cost_usd": (s.cost_usd * 10_000.0).round() / 10_000.0,
+        "cost_usd": round(s.cost_usd),
         "usage_total": true,
+        "models": models,
     }))
 }
 
@@ -451,6 +464,7 @@ const USAGE: &str = "usage: acc emit <event> <agent_id> [--name N] [--task T] [-
        acc token   (print the path of the API token file)
        acc audit [--since DAYS] [--format csv|json] [--out FILE]   (approvals, answers and controls; Pro)
        acc digest [--hours N] [--send]   (summary of the last N hours, default 24; --send posts it to your webhooks; Pro)
+       acc report [--days N] [--format text|csv|json] [--out FILE]   (spend by project, model, agent and day, default 30 days, with a month forecast; Pro)
        acc license [status | activate KEY | deactivate]
        acc webhook-test URL [--kind slack|discord|ntfy|json]   (send a sample alert)";
 
@@ -660,6 +674,7 @@ pub fn main() {
         },
         Some("audit") => std::process::exit(audit(&args)),
         Some("digest") => std::process::exit(digest_cmd(&args)),
+        Some("report") => std::process::exit(report_cmd(&args)),
         Some("license") => std::process::exit(license_cmd(&args)),
         Some("webhook-test") if args.len() >= 2 => std::process::exit(webhook_test(&args)),
         _ => eprintln!("{USAGE}"),
@@ -750,6 +765,56 @@ fn digest_cmd(args: &[String]) -> i32 {
         Err(e) => {
             eprintln!("acc digest: {e}");
             1
+        }
+    }
+}
+
+fn report_cmd(args: &[String]) -> i32 {
+    let status = crate::license::current();
+    if !status.pro() {
+        eprintln!(
+            "acc report is a Pro feature ({}). `acc license activate KEY` unlocks it.",
+            status.label()
+        );
+        return 1;
+    }
+    let Some(dir) = crate::config::data_dir() else {
+        eprintln!("acc report: no data directory");
+        return 1;
+    };
+    let days = match flag(args, "--days").map(|d| d.parse::<u64>()) {
+        Some(Ok(d)) if (1..=3650).contains(&d) => d,
+        Some(_) => {
+            eprintln!("acc report: --days takes a number from 1 to 3650");
+            return 1;
+        }
+        None => 30,
+    };
+    let (now, offset) = (crate::store::now_secs(), crate::digest::local_offset());
+    let r = crate::report::from_dir(&dir, days, now, offset);
+    let body = match flag(args, "--format").as_deref().unwrap_or("text") {
+        "text" => crate::report::text(&r, offset),
+        "csv" => crate::report::csv(&r),
+        "json" => format!("{:#}\n", json!(r)),
+        f => {
+            eprintln!("acc report: unknown format {f} (text, csv or json)");
+            return 1;
+        }
+    };
+    match flag(args, "--out") {
+        Some(path) => match std::fs::write(&path, body) {
+            Ok(()) => {
+                eprintln!("report written to {path}");
+                0
+            }
+            Err(e) => {
+                eprintln!("acc report: cannot write {path}: {e}");
+                1
+            }
+        },
+        None => {
+            print!("{body}");
+            0
         }
     }
 }

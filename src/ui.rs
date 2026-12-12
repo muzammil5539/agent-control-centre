@@ -588,6 +588,14 @@ enum Act {
 /// What a Save as box sends back: the file written, None when cancelled, or an error.
 type ExportAnswer = Result<Option<PathBuf>, String>;
 
+/// What an export writes.
+enum Export {
+    Report,
+    Audit,
+    /// The cost report from Settings > Pro, as CSV.
+    Costs(String),
+}
+
 /// One screen. Pages are grouped into five sections (the tabs); a section's pages are its subtabs.
 #[derive(PartialEq, Eq, Hash, Clone, Copy, Debug)]
 enum Page {
@@ -744,6 +752,8 @@ pub struct App {
     hook_msg: Option<Result<String, String>>,
     /// Result of the last export: the file it wrote, or why it failed.
     export_msg: Option<Result<PathBuf, String>>,
+    /// The last export came from the cost report, so its result shows on Settings > Pro.
+    export_costs: bool,
     /// A Save as box is open; it answers with the file written (None when cancelled).
     export_job: Option<(Receiver<ExportAnswer>, Instant)>,
     /// A folder box is open for the export folder.
@@ -822,6 +832,7 @@ impl App {
             hook_kind: acc_core::webhook::Kind::Slack,
             hook_msg: None,
             export_msg: None,
+            export_costs: false,
             export_job: None,
             folder_job: None,
         }
@@ -2409,6 +2420,16 @@ impl App {
         });
         pro_panel(ui, |ui| pro::daily_digest(ui, cfg, status.pro()));
         pro_panel(ui, |ui| pro::schedules(ui, cfg, status.pro()));
+        let mut costs = None;
+        pro_panel(ui, |ui| {
+            costs = pro::cost_report(ui, status.pro());
+            if self.export_costs {
+                self.export_status(ui);
+            }
+        });
+        if let Some(csv) = costs {
+            self.start_export(ui.ctx(), cfg, Export::Costs(csv));
+        }
     }
 
     fn data_page(&mut self, ui: &mut egui::Ui, cfg: &mut Config) {
@@ -2466,7 +2487,7 @@ impl App {
                 "Agents, approvals, history and notifications as one JSON file. Credentials are redacted.",
                 |ui| {
                     if button(ui, "Export", Kind::Ghost).clicked() {
-                        self.start_export(&ctx, cfg, false);
+                        self.start_export(&ctx, cfg, Export::Report);
                     }
                 },
             );
@@ -2481,51 +2502,12 @@ impl App {
                 },
                 |ui| {
                     if button(ui, "Export", Kind::Ghost).clicked() {
-                        self.start_export(&ctx, cfg, true);
+                        self.start_export(&ctx, cfg, Export::Audit);
                     }
                 },
             );
-            if self.export_job.is_some() || self.export_msg.is_some() {
-                block(ui, |ui| {
-                    if self.export_job.is_some() {
-                        dim(ui, "Waiting for the Save as box…");
-                    }
-                    match &self.export_msg {
-                        Some(Ok(p)) => {
-                            ui.horizontal(|ui| {
-                                ui.label(
-                                    RichText::new(theme::icon::OK)
-                                        .font(theme::icons(14.0))
-                                        .color(ACCENT),
-                                );
-                                ui.add(
-                                    egui::Label::new(
-                                        RichText::new(format!("Saved {}", p.display()))
-                                            .monospace()
-                                            .size(11.0)
-                                            .color(DIM),
-                                    )
-                                    .truncate(),
-                                );
-                            });
-                            let dir = p.parent().map(|d| d.to_path_buf());
-                            if let Some(dir) = dir
-                                && button(ui, "Show in folder", Kind::Ghost).clicked()
-                                && let Err(e) = open_folder(&dir)
-                            {
-                                self.export_msg = Some(Err(e));
-                            }
-                        }
-                        Some(Err(e)) => {
-                            ui.label(
-                                RichText::new(format!("Export failed: {e}"))
-                                    .size(12.0)
-                                    .color(DANGER),
-                            );
-                        }
-                        None => {}
-                    }
-                });
+            if !self.export_costs {
+                self.export_status(ui);
             }
         });
         group(ui, "HISTORY", |ui| {
@@ -2634,12 +2616,62 @@ impl App {
         self.folder_job = Some((rx, Instant::now()));
     }
 
-    /// Export the diagnostic report or (Pro) the audit log: to the export folder, or through a Save as box.
-    fn start_export(&mut self, ctx: &egui::Context, cfg: &Config, audit: bool) {
+    /// Where an export stands: waiting for the Save as box, saved (with Show in folder), or failed.
+    fn export_status(&mut self, ui: &mut egui::Ui) {
+        if self.export_job.is_some() || self.export_msg.is_some() {
+            block(ui, |ui| {
+                if self.export_job.is_some() {
+                    dim(ui, "Waiting for the Save as box…");
+                }
+                match &self.export_msg {
+                    Some(Ok(p)) => {
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                RichText::new(theme::icon::OK)
+                                    .font(theme::icons(14.0))
+                                    .color(ACCENT),
+                            );
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(format!("Saved {}", p.display()))
+                                        .monospace()
+                                        .size(11.0)
+                                        .color(DIM),
+                                )
+                                .truncate(),
+                            );
+                        });
+                        let dir = p.parent().map(|d| d.to_path_buf());
+                        if let Some(dir) = dir
+                            && button(ui, "Show in folder", Kind::Ghost).clicked()
+                            && let Err(e) = open_folder(&dir)
+                        {
+                            self.export_msg = Some(Err(e));
+                        }
+                    }
+                    Some(Err(e)) => {
+                        ui.label(
+                            RichText::new(format!("Export failed: {e}"))
+                                .size(12.0)
+                                .color(DANGER),
+                        );
+                    }
+                    None => {}
+                }
+            });
+        }
+    }
+
+    /// Export the diagnostic report, or (Pro) the audit log or cost report: to the export folder, or through a Save as box.
+    fn start_export(&mut self, ctx: &egui::Context, cfg: &Config, what: Export) {
         if self.export_job.is_some() {
             return;
         }
-        let body = if audit {
+        self.export_costs = matches!(what, Export::Costs(_));
+        let audit = matches!(what, Export::Audit);
+        let body = if let Export::Costs(csv) = what {
+            csv
+        } else if audit {
             if !acc_core::license::current().pro() {
                 self.export_msg = Some(Err("the audit log export is part of Pro.".into()));
                 return;
@@ -2654,10 +2686,10 @@ impl App {
         } else {
             self.store.lock().unwrap().export_json()
         };
-        let (stem, ext, kind) = if audit {
-            ("audit", "csv", "CSV")
-        } else {
-            ("report", "json", "JSON")
+        let (stem, ext, kind, title) = match (audit, self.export_costs) {
+            (true, _) => ("audit", "csv", "CSV", "Export audit log"),
+            (_, true) => ("costs", "csv", "CSV", "Export cost report"),
+            _ => ("report", "json", "JSON", "Export diagnostic report"),
         };
         let name = acc_core::store::export_name(stem, ext);
         let Some(dir) = cfg.export_folder() else {
@@ -2675,11 +2707,7 @@ impl App {
         self.export_msg = None;
         run_dialog(move || {
             let file = rfd::FileDialog::new()
-                .set_title(if audit {
-                    "Export audit log"
-                } else {
-                    "Export diagnostic report"
-                })
+                .set_title(title)
                 .set_directory(&dir)
                 .set_file_name(&name)
                 .add_filter(kind, &[ext])

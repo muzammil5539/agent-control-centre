@@ -91,6 +91,10 @@ Compact mode, and an agent launched from the HUD with its output:
 - **Scheduled agents** *(Pro)*. Start a command at a set time, on the days you pick, or every N minutes, from
   Settings > Pro > Scheduled agents. Runs go through the launch queue, so `max_parallel` still applies, and a run is
   skipped while the last one is still going. Times missed while the HUD was closed are skipped, not caught up.
+- **Cost reports** *(Pro)*. What your agents spent by project, model, agent and day, and what this month is on
+  pace to cost. Settings > Pro > Cost report shows the last 7, 30 or 90 days; its CSV export saves to your export
+  folder or a Save as box, like the other exports; `acc report --days 30` prints it in a
+  terminal (`--format csv|json`, `--out FILE`). Claude Code sessions are split by model through the hook.
 - **Audit log export** *(Pro)*. Every approval, denial, automatic approval, answer and control as CSV or JSON with
   its risk level: `acc audit --since 30 --format csv --out audit.csv`, or one button in *Settings > Data*.
 - **Exports go where you choose.** *Settings > Data* has the export folder (pick it with the folder button or
@@ -193,6 +197,7 @@ Everything above is free except the items marked *Pro*:
 | Diff in the approval | See the lines a file edit changes before you approve it |
 | Daily digest | One summary a day to Slack, Discord or your phone |
 | Scheduled agents | Start commands at set times or every N minutes |
+| Cost reports | Spend by project, model and day, with a month forecast |
 | Audit log export | Every decision as CSV or JSON |
 
 Official release builds include a 14-day Pro trial; after it, the app keeps working on the Free plan.
