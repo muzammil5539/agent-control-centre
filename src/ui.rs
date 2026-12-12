@@ -1711,6 +1711,7 @@ impl App {
                     .color(AMBER),
             );
         }
+        pro::daily_digest(ui, cfg, status.pro());
 
         section(ui, "DATA", DIM);
         num(

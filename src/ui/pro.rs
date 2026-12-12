@@ -1,6 +1,6 @@
 //! Settings panels for Pro features. Kept apart from the main layout so each one is a single
 //! call from `ui.rs`.
-use super::{AMBER, DIM, Kind, button, dim, dim_mono, section};
+use super::{AMBER, DANGER, DIM, Kind, button, dim, dim_mono, section};
 use acc_core::config::Config;
 use acc_core::store::Agent;
 use eframe::egui::{self, RichText};
@@ -106,6 +106,65 @@ pub fn automatic_actions(ui: &mut egui::Ui, cfg: &mut Config, pro: bool) {
     if !pro && (cfg.budget_action != "alert" || cfg.stuck_action != "alert") {
         ui.label(
             RichText::new("Automatic actions are off until a Pro licence is active. You still get the alerts.")
+                .size(12.0)
+                .color(AMBER),
+        );
+    }
+}
+
+/// Daily digest: one summary a day to the webhooks above.
+pub fn daily_digest(ui: &mut egui::Ui, cfg: &mut Config, pro: bool) {
+    section(ui, "DAILY DIGEST (PRO)", DIM);
+    ui.horizontal(|ui| {
+        ui.checkbox(
+            &mut cfg.digest,
+            "Send a summary of the day to my webhooks at",
+        );
+        ui.add(
+            egui::DragValue::new(&mut cfg.digest_hour)
+                .range(0..=23)
+                .suffix(":00"),
+        );
+    });
+    dim(
+        ui,
+        "What ran, what failed, approvals and what it cost, once a day while the HUD is open (or later the \
+         same day if it was closed). Quiet days send nothing. Agent names and failure messages are sent only \
+         to webhooks with details turned on. `acc digest` prints it in a terminal.",
+    );
+    let id = ui.scope_id().with("digest-msg");
+    let mut msg: Option<Result<String, String>> =
+        ui.data_mut(|d| d.get_temp(id).unwrap_or_default());
+    if button(ui, "Send today's digest now", Kind::Ghost).clicked() {
+        msg = Some(if !pro {
+            Err("The daily digest needs a Pro licence.".into())
+        } else if let Some(dir) = acc_core::config::data_dir() {
+            // one short round of requests, like Send test: at most the webhook timeout
+            let now = acc_core::store::now_secs();
+            let offset = acc_core::digest::local_offset();
+            let d = acc_core::digest::from_dir(&dir, now.saturating_sub(86_400), now + 1);
+            let n = acc_core::digest::notice(&d, &acc_core::digest::label(now, offset));
+            acc_core::digest::send(&cfg.webhooks, &n).map(|k| {
+                format!(
+                    "Digest sent to {k} webhook{}.",
+                    if k == 1 { "" } else { "s" }
+                )
+            })
+        } else {
+            Err("No data folder, so there is no history to sum up.".into())
+        });
+    }
+    match &msg {
+        Some(Ok(m)) => dim(ui, m.clone()),
+        Some(Err(e)) => {
+            ui.label(RichText::new(e).size(12.0).color(DANGER));
+        }
+        None => {}
+    }
+    ui.data_mut(|d| d.insert_temp(id, msg));
+    if !pro && cfg.digest {
+        ui.label(
+            RichText::new("The digest is off until a Pro licence is active.")
                 .size(12.0)
                 .color(AMBER),
         );

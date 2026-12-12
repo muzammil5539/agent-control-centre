@@ -19,6 +19,9 @@
   any gate and even when the HUD is closed; the HUD denies matching approval requests from other agents
   before they reach you, so a mistaken Approve can't let them through. `protected_paths` in
   `config.json` or Settings > Protected files; recorded as `approval.blocked` in history and the audit export.
+- **Daily digest (Pro).** `digest` and `digest_hour` send one summary a day to the webhooks: agents, finished
+  and failed runs, approvals, rule holds, conflicts and spend. Spend increases are logged to `usage.jsonl` for it.
+  `acc digest [--hours N] [--send]` prints or sends it. Settings has a Send now button.
 - **Budget caps and stuck agents that act (Pro).** `budget_tokens` joins `budget_usd`; `budget_action`
   (alert, pause, stop) and `stuck_mins` / `stuck_action` (alert, pause, stop, restart) decide what happens.
   A held agent's tool calls (via `acc hook`) and approval requests are denied, and its process is paused or
