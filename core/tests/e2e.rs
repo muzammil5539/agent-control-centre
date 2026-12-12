@@ -272,5 +272,58 @@ fn three_agents_approval_disconnect_restart() {
         "{second}"
     );
     assert_eq!(locked().live_locks()[0].1.agent_id, "claude-s1abcdef");
+
+    // Undo points (Pro): a prompt takes a snapshot; `acc undo rollback` puts the files back.
+    let repo = dir.join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    let git = |args: &[&str]| {
+        assert!(
+            Command::new("git")
+                .arg("-C")
+                .arg(&repo)
+                .args(args)
+                .env("GIT_AUTHOR_NAME", "t")
+                .env("GIT_AUTHOR_EMAIL", "t@t")
+                .env("GIT_COMMITTER_NAME", "t")
+                .env("GIT_COMMITTER_EMAIL", "t@t")
+                .status()
+                .unwrap()
+                .success()
+        )
+    };
+    git(&["init", "-q"]);
+    std::fs::write(repo.join("main.rs"), "fn main() {}\n").unwrap();
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "init"]);
+    c["undo_points"] = serde_json::json!(true);
+    std::fs::write(&cfg_file, c.to_string()).unwrap();
+    hook(&format!(
+        r#"{{"hook_event_name":"UserPromptSubmit","session_id":"s1abcdef","cwd":"{}","prompt":"rewrite main"}}"#,
+        repo.display()
+    ));
+    std::fs::write(repo.join("main.rs"), "broken").unwrap();
+    let rd = repo.display().to_string();
+    let list = acc(&["undo", "list", "--dir", &rd]).output().unwrap();
+    let list = String::from_utf8(list.stdout).unwrap();
+    assert!(list.contains("before: rewrite main"), "{list}");
+    let id = list.split_whitespace().next().unwrap().to_string();
+    let dry = acc(&["undo", "rollback", &id, "--dir", &rd])
+        .output()
+        .unwrap();
+    assert!(String::from_utf8(dry.stdout).unwrap().contains("main.rs"));
+    assert_eq!(
+        std::fs::read_to_string(repo.join("main.rs")).unwrap(),
+        "broken"
+    ); // not without --yes
+    assert!(
+        acc(&["undo", "rollback", &id, "--yes", "--dir", &rd])
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.join("main.rs")).unwrap(),
+        "fn main() {}\n"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

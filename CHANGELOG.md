@@ -28,6 +28,10 @@
 - **Diff in the approval (Pro).** `acc hook` sends the lines an Edit, MultiEdit or Write would change (Write is
   compared with the file on disk) as `diff` on `approval.required`; the HUD shows them under the request in green
   and red. Not part of the action hash, not in history, exports or webhooks.
+- **Undo points (Pro).** `undo_points`: a snapshot of a git workspace (untracked files too, made with a private
+  index) before each Claude Code prompt and each managed launch, kept as `refs/acc/undo/*`, last 50. Settings and
+  `acc undo list | snapshot | show ID | rollback ID --yes` roll the files back without touching HEAD, branches or
+  the index; a rollback snapshots first.
 - **Smarter queue (Pro).** Queued tasks can run after another task (skipped if it failed), retry when they fail on
   their own, and wait for total CPU below a set percent. A ready task goes ahead of waiting ones. Recorded as
   `queue.retry` and `queue.skipped`.

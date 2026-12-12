@@ -1637,6 +1637,16 @@ impl App {
         pro::protected_files(ui, cfg, status.pro());
         let locks = self.store.lock().unwrap().live_locks();
         pro::file_locks(ui, cfg, &locks, status.pro());
+        let spaces: Vec<String> = self
+            .store
+            .lock()
+            .unwrap()
+            .agents
+            .values()
+            .map(|a| a.workspace.clone())
+            .filter(|w| !w.is_empty())
+            .collect();
+        pro::undo_points(ui, cfg, &spaces, status.pro());
 
         section(ui, "WEBHOOKS (PRO)", DIM);
         dim(

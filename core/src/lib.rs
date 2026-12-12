@@ -16,5 +16,6 @@ pub mod rules;
 pub mod schedule;
 pub mod sdk;
 pub mod store;
+pub mod undo;
 pub mod usage;
 pub mod webhook;

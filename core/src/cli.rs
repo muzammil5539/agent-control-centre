@@ -498,6 +498,7 @@ const USAGE: &str = "usage: acc emit <event> <agent_id> [--name N] [--task T] [-
        acc token   (print the path of the API token file)
        acc audit [--since DAYS] [--format csv|json] [--out FILE]   (approvals, answers and controls; Pro)
        acc digest [--hours N] [--send]   (summary of the last N hours, default 24; --send posts it to your webhooks; Pro)
+       acc undo [list | snapshot | show ID | rollback ID --yes] [--dir PATH]   (git undo points of a workspace; Pro)
        acc report [--days N] [--format text|csv|json] [--out FILE]   (spend by project, model, agent and day, default 30 days, with a month forecast; Pro)
        acc license [status | activate KEY | deactivate]
        acc webhook-test URL [--kind slack|discord|ntfy|json]   (send a sample alert)";
@@ -523,6 +524,18 @@ pub fn main() {
             post(&e);
             if let Some(u) = usage_event(&v, &e, &cfg.token_prices) {
                 post(&u);
+            }
+            // Undo points (Pro): snapshot the workspace before the agent starts on a prompt.
+            if v.get("hook_event_name").and_then(Value::as_str) == Some("UserPromptSubmit")
+                && cfg.undo_points
+                && crate::license::current().pro()
+                && let Some(cwd) = v.get("cwd").and_then(Value::as_str)
+            {
+                let prompt = v.get("prompt").and_then(Value::as_str).unwrap_or("");
+                let label = format!("before: {}", clip(&crate::store::redact(prompt), 100));
+                if let Err(err) = crate::undo::snapshot(std::path::Path::new(cwd), &label) {
+                    eprintln!("acc hook: undo point not taken: {err}");
+                }
             }
             let tool = v.get("tool_name").and_then(Value::as_str).unwrap_or("");
             let pre = v.get("hook_event_name").and_then(Value::as_str) == Some("PreToolUse");
@@ -711,6 +724,7 @@ pub fn main() {
         Some("audit") => std::process::exit(audit(&args)),
         Some("digest") => std::process::exit(digest_cmd(&args)),
         Some("report") => std::process::exit(report_cmd(&args)),
+        Some("undo") => std::process::exit(undo_cmd(&args)),
         Some("license") => std::process::exit(license_cmd(&args)),
         Some("webhook-test") if args.len() >= 2 => std::process::exit(webhook_test(&args)),
         _ => eprintln!("{USAGE}"),
@@ -800,6 +814,110 @@ fn digest_cmd(args: &[String]) -> i32 {
         }
         Err(e) => {
             eprintln!("acc digest: {e}");
+            1
+        }
+    }
+}
+
+fn undo_cmd(args: &[String]) -> i32 {
+    let status = crate::license::current();
+    if !status.pro() {
+        eprintln!(
+            "acc undo is a Pro feature ({}). `acc license activate KEY` unlocks it.",
+            status.label()
+        );
+        return 1;
+    }
+    let dir = flag(args, "--dir")
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::current_dir().ok())
+        .unwrap_or_default();
+    if crate::undo::root(&dir).is_none() {
+        eprintln!("acc undo: {} is not in a git repository", dir.display());
+        return 1;
+    }
+    let offset = crate::digest::local_offset();
+    let sha_of = |a: Option<&String>| -> Option<String> {
+        let a = a?;
+        crate::undo::list(&dir)
+            .into_iter()
+            .find(|p| p.sha.starts_with(a.as_str()) && a.len() >= 7)
+            .map(|p| p.sha)
+    };
+    match args.get(1).map(String::as_str) {
+        None | Some("list") => {
+            let pts = crate::undo::list(&dir);
+            if pts.is_empty() {
+                println!("no undo points yet");
+            }
+            for p in pts {
+                println!(
+                    "{}  {}  {}",
+                    &p.sha[..10],
+                    crate::undo::when(p.ts, offset),
+                    p.label
+                );
+            }
+            0
+        }
+        Some("snapshot") => match crate::undo::snapshot(&dir, "taken by hand") {
+            Ok(Some(p)) => {
+                println!("undo point {}", &p.sha[..10]);
+                0
+            }
+            Ok(None) => {
+                println!("nothing changed since the last undo point");
+                0
+            }
+            Err(e) => {
+                eprintln!("acc undo: {e}");
+                1
+            }
+        },
+        Some(cmd @ ("show" | "rollback")) => {
+            let Some(sha) = sha_of(args.get(2)) else {
+                eprintln!(
+                    "acc undo {cmd}: give an undo point from `acc undo list` (7+ characters)"
+                );
+                return 1;
+            };
+            let changes = match crate::undo::changes(&dir, &sha) {
+                Ok(c) => c,
+                Err(e) => {
+                    eprintln!("acc undo: {e}");
+                    return 1;
+                }
+            };
+            if cmd == "show" || !args.iter().any(|a| a == "--yes") {
+                for (st, path) in &changes {
+                    let what = match st {
+                        'A' => "delete (added since)",
+                        'D' => "bring back",
+                        _ => "restore",
+                    };
+                    println!("{what:22} {path}");
+                }
+                if changes.is_empty() {
+                    println!("no files differ from this undo point");
+                }
+                if cmd == "rollback" && !changes.is_empty() {
+                    eprintln!("run again with --yes to roll these files back");
+                }
+                return 0;
+            }
+            match crate::undo::rollback(&dir, &sha) {
+                Ok(n) => {
+                    println!("rolled back {n} file{}", if n == 1 { "" } else { "s" });
+                    0
+                }
+                Err(e) => {
+                    eprintln!("acc undo: {e}");
+                    1
+                }
+            }
+        }
+        Some(other) => {
+            eprintln!("acc undo: unknown command {other} (list, snapshot, show, rollback)");
             1
         }
     }
