@@ -987,7 +987,9 @@ impl App {
         let now = now_secs();
         for ap in s.approvals.iter().rev().filter(|a| !a.pending()).take(100) {
             let (label, col) = match ap.status() {
-                "denied" if ap.blocked.is_some() => ("blocked: protected file", DANGER),
+                "denied" if ap.blocked.is_some() => {
+                    (pro::blocked_label(ap.blocked.as_deref()), DANGER)
+                }
                 "approved" if ap.auto => ("allowed by rule", ACCENT),
                 "approved" => ("approved", ACCENT),
                 "denied" => ("denied", DANGER),
@@ -1586,6 +1588,9 @@ impl App {
                     .push(std::mem::take(&mut self.pattern).trim().to_string());
             }
         });
+        let pro = acc_core::license::current().pro();
+        pro::deny_rules(ui, cfg, pro);
+        pro::rule_packs(ui, cfg, pro);
 
         section(ui, "LICENCE", DIM);
         let status = acc_core::license::current();

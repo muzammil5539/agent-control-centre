@@ -100,6 +100,85 @@ pub fn diff_view(ui: &mut egui::Ui, diff: &str) {
         });
 }
 
+/// What the Decisions list says about a request denied before anyone was asked.
+pub fn blocked_label(why: Option<&str>) -> &'static str {
+    match why {
+        Some(w) if w.starts_with("deny rule") => "denied by rule",
+        Some(w) if w.starts_with("held") => "blocked: agent held",
+        _ => "blocked: protected file",
+    }
+}
+
+/// Deny rules: requests refused before anyone is asked, whatever the gate.
+pub fn deny_rules(ui: &mut egui::Ui, cfg: &mut Config, pro: bool) {
+    section(ui, "DENY RULES (PRO)", DIM);
+    dim(
+        ui,
+        "Requests that match are refused at once, without asking you, even when the gate is off or the HUD is \
+         closed. A deny rule wins over an allow rule. Start with * to catch a command after cd or &&.",
+    );
+    let mut drop = None;
+    for (i, p) in cfg.deny_patterns.iter().enumerate() {
+        ui.horizontal(|ui| {
+            if button(ui, "Remove", Kind::Ghost).clicked() {
+                drop = Some(i);
+            }
+            dim_mono(ui, p);
+        });
+    }
+    if let Some(i) = drop {
+        cfg.deny_patterns.remove(i);
+    }
+    let id = ui.scope_id().with("deny-new");
+    let mut new: String = ui.data_mut(|d| d.get_temp(id).unwrap_or_default());
+    ui.horizontal(|ui| {
+        ui.add(
+            egui::TextEdit::singleline(&mut new)
+                .hint_text("*git push --force*")
+                .desired_width(220.0)
+                .font(egui::TextStyle::Monospace),
+        );
+        if button(ui, "Add deny rule", Kind::Ghost).clicked() && !new.trim().is_empty() {
+            cfg.deny_patterns
+                .push(std::mem::take(&mut new).trim().to_string());
+        }
+    });
+    ui.data_mut(|d| d.insert_temp(id, new));
+    if !pro && !cfg.deny_patterns.is_empty() {
+        ui.label(
+            RichText::new("Deny rules are off until a Pro licence is active.")
+                .size(12.0)
+                .color(AMBER),
+        );
+    }
+}
+
+/// Rule packs: ready-made allow and deny rules, added in one click.
+pub fn rule_packs(ui: &mut egui::Ui, cfg: &mut Config, pro: bool) {
+    section(ui, "RULE PACKS (PRO)", DIM);
+    for p in &acc_core::rules::PACKS {
+        ui.horizontal_wrapped(|ui| {
+            let have = acc_core::rules::has_pack(p, &cfg.allow_patterns, &cfg.deny_patterns);
+            if have {
+                ui.label(RichText::new("Added").size(12.0).color(DIM));
+            } else if ui
+                .add_enabled(pro, egui::Button::new("Add"))
+                .on_disabled_hover_text("Rule packs need a Pro licence")
+                .clicked()
+            {
+                acc_core::rules::add_pack(p, &mut cfg.allow_patterns, &mut cfg.deny_patterns);
+            }
+            ui.label(RichText::new(p.name).size(12.5).color(FG));
+            dim(ui, p.about);
+        });
+    }
+    dim(
+        ui,
+        "Packs add rules to the lists above, where you can remove any of them. Allow rules never approve \
+         high-risk actions or a command chained with &&, ; or |.",
+    );
+}
+
 /// Budget caps and stuck agents: what happens past a limit.
 pub fn automatic_actions(ui: &mut egui::Ui, cfg: &mut Config, pro: bool) {
     section(ui, "AUTOMATIC ACTIONS (PRO)", DIM);

@@ -429,7 +429,7 @@ pub struct Approval {
     pub choice: Option<String>,
     pub expired: bool,
     pub auto: bool, // approved by one of the user's allow rules
-    /// Denied before anyone was asked: it names a protected file (Pro). Can't be approved.
+    /// Why it was denied before anyone was asked (Pro): a protected file, a deny rule or a hold.
     pub blocked: Option<String>,
     /// Pro: the lines a file edit changes. Shown with the request, never written to disk.
     pub diff: Option<String>,
@@ -899,14 +899,25 @@ impl Store {
             self.approvals.retain(|x| x.id != approval_id);
             protected = self.protected(&detail, e.workspace.as_deref().unwrap_or(""), &e.agent_id);
             let held = self.agents.get(&e.agent_id).and_then(|a| a.hold.clone());
+            let rule = if e.options.is_empty() && crate::license::current().pro() {
+                crate::rules::denied(&self.cfg.deny_patterns, &detail)
+                    .map(|r| format!("deny rule {r}"))
+            } else {
+                None
+            };
             blocked = protected
                 .as_ref()
                 .map(|p| format!("protected file {p}"))
-                .or(held.map(|h| format!("held: {h}")));
+                .or(held.map(|h| format!("held: {h}")))
+                .or(rule);
             auto = blocked.is_none()
                 && e.options.is_empty()
                 && risk(&detail) < Risk::High
-                && self.cfg.allow_patterns.iter().any(|p| glob(p, &detail));
+                && self
+                    .cfg
+                    .allow_patterns
+                    .iter()
+                    .any(|p| crate::rules::allows(p, &detail));
         }
         let pending = self.pending_for(&id);
         let a = self
@@ -1101,6 +1112,16 @@ impl Store {
                         &id,
                         format!("{name} was stopped from touching a protected file"),
                         path,
+                        Severity::Warning,
+                    );
+                } else if blocked
+                    .as_deref()
+                    .is_some_and(|b| b.starts_with("deny rule"))
+                {
+                    self.notify(
+                        &id,
+                        format!("{name} was stopped by one of your deny rules"),
+                        detail.clone(),
                         Severity::Warning,
                     );
                 }

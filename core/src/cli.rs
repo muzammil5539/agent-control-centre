@@ -499,6 +499,26 @@ pub fn main() {
                 );
                 return;
             }
+            // Deny rules (Pro): refused whatever the gate, before anyone is asked.
+            let what = describe(&v);
+            if pre
+                && crate::license::current().pro()
+                && let Some(rule) = crate::rules::denied(&cfg.deny_patterns, &what)
+            {
+                let mut ask = json!({"event": "approval.required", "agent_id": e["agent_id"], "name": e["name"],
+                    "approval_id": format!("{}-rule-{}", e["agent_id"].as_str().unwrap_or("claude"), crate::store::now_secs()),
+                    "detail": what, "expires_in": 5});
+                if let Some(w) = e.get("workspace") {
+                    ask["workspace"] = w.clone();
+                }
+                post(&ask); // the HUD records and denies it by the same rule
+                println!(
+                    "{}",
+                    json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                        "permissionDecisionReason": format!("Denied by a rule in Agent Control Centre ({rule}). Don't try another way to do this; ask the user.")}})
+                );
+                return;
+            }
             if pre && gate_applies(&gate, tool) {
                 let (id, name) = (
                     e["agent_id"].as_str().unwrap_or("claude"),
