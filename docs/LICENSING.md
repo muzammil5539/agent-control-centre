@@ -28,7 +28,7 @@ cargo run -p acc-core --example license_tool -- keygen ~/acc-license.secret
    name `ACC_LICENSE_PUBKEY`, value the 64 hex characters. The public key is not secret,
    a repository secret just keeps it out of forks' builds.
 3. To try a key before a release, build with the public key and open the HUD, then paste the key in
-   Settings > Licence: `ACC_LICENSE_PUBKEY=<64 hex chars> cargo run --release` (PowerShell: set
+   Settings > Pro: `ACC_LICENSE_PUBKEY=<64 hex chars> cargo run --release` (PowerShell: set
    `$env:ACC_LICENSE_PUBKEY` first). `cargo run --release --bin acc -- license activate <key>` does the
    same from the terminal.
 
@@ -40,7 +40,7 @@ cargo run -p acc-core --example license_tool -- issue ~/acc-license.secret team@
 ```
 
 The output is one line, `ACC1-<payload>.<signature>`. Email it to the buyer. They paste it into
-Settings > Licence or run `acc license activate <key>`. Check any key with
+Settings > Pro or run `acc license activate <key>`. Check any key with
 `license_tool -- check <public hex> <key>`.
 
 The storefront is Paddle (merchant of record, pays out to Payoneer). Paddle does not know about
