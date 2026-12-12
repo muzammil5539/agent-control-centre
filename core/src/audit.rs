@@ -22,6 +22,7 @@ pub fn outcome(event: &str) -> &'static str {
         "approval.granted" => "approved",
         "approval.denied" => "denied",
         "approval.auto" => "auto-approved",
+        "approval.blocked" => "blocked",
         "approval.expired" => "expired",
         "approval.superseded" => "superseded",
         "file.conflict" => "conflict",

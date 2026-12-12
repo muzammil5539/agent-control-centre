@@ -68,6 +68,11 @@ Compact mode, and an agent launched from the HUD with its output:
   phone) or any JSON endpoint, filtered by severity. Commands and paths stay on your machine unless you tick
   "details" for that webhook. `acc webhook-test URL` checks one. Set-up steps are in
   [Alerts on your phone, Slack or Discord](#alerts-on-your-phone-slack-or-discord-pro).
+- **Protected files** *(Pro)*. Agents can't read or change `~/.ssh`, cloud credentials, `.env` files, private
+  keys or this app's own folder, even if you click Approve by mistake. A Claude Code tool call that names one is
+  denied at once by `acc hook` (with any gate, even when the HUD is closed), and an approval request from any other
+  agent is denied before it reaches you. Shell commands are checked word by word, so `cat .env` is caught but a
+  path built at run time is not: treat it as a guard rail, not a sandbox. Edit the list in Settings > Protected files.
 - **Audit log export** *(Pro)*. Every approval, denial, automatic approval, answer and control as CSV or JSON with
   its risk level: `acc audit --since 30 --format csv --out audit.csv`, or one button in *Settings > Data*.
 - **Exports go where you choose.** *Settings > Data* has the export folder (pick it with the folder button or
@@ -159,7 +164,14 @@ Good to know:
 
 ## Free and Pro
 
-Everything above is free except the two items marked *Pro*: outgoing webhooks and the audit export.
+Everything above is free except the items marked *Pro*:
+
+| Pro feature | What it does |
+|---|---|
+| Alerts | Slack, Discord, ntfy (phone push) or any JSON endpoint |
+| Protected files | Agents can't touch secrets and keys, even after a mistaken Approve |
+| Audit log export | Every decision as CSV or JSON |
+
 Official release builds include a 14-day Pro trial; after it, the app keeps working on the Free plan.
 A licence key (`acc license activate ACC1-…` or Settings > Pro) is checked offline: nothing phones home.
 Building from source gives the community edition with every feature on. See [docs/LICENSING.md](docs/LICENSING.md).
@@ -230,6 +242,7 @@ one JSON object per line). A broken `config.json` falls back to defaults and the
 | `retention_days`, `stale_hours` | `30`, `24` | History kept; hours before finished agents leave the board. |
 | `cpu_alert`, `mem_alert_mb`, `runaway_mins`, `budget_usd` | `0` (off) | Alert thresholds. |
 | `allow_patterns` | `[]` | Actions approved without asking (`*` wildcard). Never high-risk ones. |
+| `protected_paths` | secrets and keys (see Settings) | Paths agents may never read or change. A pattern with `/` or `~` matches the full path, one without matches the file name in any folder, `!` makes an exception, `*` matches anything. Empty = off (the app's own folder stays protected). Pro. |
 | `require_registration` | `false` | Only accept agents that called `POST /register`. |
 | `rate_limit`, `max_parallel` | `300`, `2` | API requests per second; queued launches running at once. |
 | `export_dir`, `ask_export_path` | `""`, `true` | Export folder (empty: `exports` in the data directory) and whether a Save as box opens there for each export. |

@@ -2,6 +2,8 @@
 //! compact mode. Reads the store, queues actions, applies them after drawing.
 use crate::theme::{self, ACCENT, BORDER, CARD, DANGER, DIM, FG, MUTED, WELL};
 use crate::{level, shell};
+
+mod pro;
 use acc_core::config::Config;
 use acc_core::procs::{self, CAN_PAUSE, Procs, Sig, Spec, Wake};
 use acc_core::store::{
@@ -469,6 +471,21 @@ fn group(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
         .stroke(Stroke::new(1.0, BORDER))
         .corner_radius(12)
         .inner_margin(Margin::symmetric(14, 2))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            add(ui);
+        });
+    ui.add_space(6.0);
+}
+
+/// A card around a self-contained Pro panel (src/ui/pro.rs) that draws its own heading.
+fn pro_panel(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    ui.add_space(6.0);
+    egui::Frame::new()
+        .fill(CARD)
+        .stroke(Stroke::new(1.0, BORDER))
+        .corner_radius(12)
+        .inner_margin(Margin::symmetric(14, 10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             add(ui);
@@ -1545,6 +1562,7 @@ impl App {
         let now = now_secs();
         for ap in s.approvals.iter().rev().filter(|a| !a.pending()).take(100) {
             let (label, col) = match ap.status() {
+                "denied" if ap.blocked.is_some() => ("blocked: protected file", DANGER),
                 "approved" if ap.auto => ("allowed by rule", ACCENT),
                 "approved" => ("approved", ACCENT),
                 "denied" => ("denied", DANGER),
@@ -2273,8 +2291,9 @@ impl App {
             }
         });
 
-        // More Pro panels (src/ui/pro.rs: protected files, automatic actions) slot in here, each as its own
-        // group(ui, "TITLE", ..) between the licence and the webhooks.
+        // Pro feature panels from src/ui/pro.rs go here, each in its own card, between the licence and the
+        // webhooks. Each panel draws its own heading.
+        pro_panel(ui, |ui| pro::protected_files(ui, cfg, status.pro()));
 
         group(ui, "WEBHOOKS", |ui| {
             block(ui, |ui| {

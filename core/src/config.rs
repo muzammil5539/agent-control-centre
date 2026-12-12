@@ -57,6 +57,8 @@ pub struct Config {
     pub budget_usd: f64,
     /// Actions matching one of these (`*` wildcard) are approved without asking. Never applies to high-risk actions.
     pub allow_patterns: Vec<String>,
+    /// Paths agents may never read or change (Pro). See `protect.rs` for the pattern rules.
+    pub protected_paths: Vec<String>,
     /// Only accept events from ids handed out by POST /register.
     pub require_registration: bool,
     /// Queued launches start while fewer than this many managed agents run.
@@ -94,6 +96,7 @@ impl Default for Config {
             runaway_mins: 0,
             budget_usd: 0.0,
             allow_patterns: vec![],
+            protected_paths: crate::protect::defaults(),
             require_registration: false,
             max_parallel: 2,
             rate_limit: 300,

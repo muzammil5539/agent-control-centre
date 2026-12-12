@@ -56,7 +56,7 @@ There is no server, so a key is cancelled by listing it in the next release:
 2. Add that id as a new line in `core/revoked-keys.txt`. You can add a note after `#`, such as
    `# refund, order 123`, but no email addresses: the file is public.
 3. Commit it and release as usual. From that version on, the key shows "cancelled or refunded" in
-   Settings and can't be activated again; webhooks and audit export pause, the free features keep working.
+   Settings and can't be activated again; Pro features pause, the free features keep working.
 
 Someone who never updates keeps Pro on the old version. That is the trade-off for never phoning home.
 
