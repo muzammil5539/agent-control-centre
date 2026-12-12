@@ -70,5 +70,3 @@ perpetual). Seats are informational: nothing counts machines, so a key is not ti
 - No activation server, so a cancelled key stops working only in releases that list it (see above).
   If keys leak at scale, ship a new public key in the next major version and reissue keys to buyers.
 - Settings shows "licensed to" and the buyer's email, which discourages casual sharing.
-- A user can reset the trial by deleting `trial` from the data directory. That is acceptable for
-  a developer tool; the trial is a courtesy, not protection.
