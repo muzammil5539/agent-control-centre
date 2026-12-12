@@ -499,6 +499,7 @@ const USAGE: &str = "usage: acc emit <event> <agent_id> [--name N] [--task T] [-
        acc token   (print the path of the API token file)
        acc audit [--since DAYS] [--format csv|json] [--out FILE]   (approvals, answers and controls; Pro)
        acc digest [--hours N] [--send]   (summary of the last N hours, default 24; --send posts it to your webhooks; Pro)
+       acc replay [--days N] | acc replay RUN [--format text|json]   (what an agent did, step by step; Pro)
        acc undo [list | snapshot | show ID | rollback ID --yes] [--dir PATH]   (git undo points of a workspace; Pro)
        acc report [--days N] [--format text|csv|json] [--out FILE]   (spend by project, model, agent and day, default 30 days, with a month forecast; Pro)
        acc license [status | activate KEY | deactivate]
@@ -738,6 +739,7 @@ pub fn main() {
         Some("digest") => std::process::exit(digest_cmd(&args)),
         Some("report") => std::process::exit(report_cmd(&args)),
         Some("undo") => std::process::exit(undo_cmd(&args)),
+        Some("replay") => std::process::exit(replay_cmd(&args)),
         Some("license") => std::process::exit(license_cmd(&args)),
         Some("webhook-test") if args.len() >= 2 => std::process::exit(webhook_test(&args)),
         _ => eprintln!("{USAGE}"),
@@ -830,6 +832,64 @@ fn digest_cmd(args: &[String]) -> i32 {
             1
         }
     }
+}
+
+fn replay_cmd(args: &[String]) -> i32 {
+    let status = crate::license::current();
+    if !status.pro() {
+        eprintln!(
+            "acc replay is a Pro feature ({}). `acc license activate KEY` unlocks it.",
+            status.label()
+        );
+        return 1;
+    }
+    let Some(dir) = crate::config::data_dir() else {
+        eprintln!("acc replay: no data directory");
+        return 1;
+    };
+    let days = match flag(args, "--days").map(|d| d.parse::<u64>()) {
+        Some(Ok(d)) if (1..=3650).contains(&d) => d,
+        Some(_) => {
+            eprintln!("acc replay: --days takes a number from 1 to 3650");
+            return 1;
+        }
+        None => 7,
+    };
+    let runs = crate::replay::from_dir(&dir, days, crate::store::now_secs());
+    let tz = crate::digest::local_offset();
+    // the run: the first word after `replay` that is neither a flag nor a flag's value
+    let pick = (1..args.len())
+        .find(|&i| !args[i].starts_with("--") && !args[i - 1].starts_with("--"))
+        .map(|i| args[i].clone());
+    let Some(id) = pick else {
+        if runs.is_empty() {
+            println!("no runs in the last {days} days");
+        }
+        for r in &runs {
+            println!(
+                "{}  {}  {:<8} {:>4} steps  {}",
+                crate::undo::when(r.start, tz),
+                r.id,
+                r.outcome,
+                r.steps.len(),
+                clip(&r.title(), 60)
+            );
+        }
+        return 0;
+    };
+    let Some(run) = runs.iter().find(|r| r.id == id) else {
+        eprintln!("acc replay: no run {id} in the last {days} days (see `acc replay`)");
+        return 1;
+    };
+    match flag(args, "--format").as_deref().unwrap_or("text") {
+        "text" => print!("{}", crate::replay::text(run, tz)),
+        "json" => println!("{:#}", serde_json::to_value(run).unwrap_or_default()),
+        f => {
+            eprintln!("acc replay: unknown format {f} (text or json)");
+            return 1;
+        }
+    }
+    0
 }
 
 fn undo_cmd(args: &[String]) -> i32 {

@@ -325,5 +325,17 @@ fn three_agents_approval_disconnect_restart() {
         std::fs::read_to_string(repo.join("main.rs")).unwrap(),
         "fn main() {}\n"
     );
+
+    // Session replay (Pro): the runs above can be listed and printed step by step.
+    let list = acc(&["replay"]).output().unwrap();
+    let list = String::from_utf8(list.stdout).unwrap();
+    let id = list
+        .split_whitespace()
+        .find(|w| w.starts_with("claude-s1abcdef@"))
+        .unwrap_or_else(|| panic!("{list}"))
+        .to_string();
+    let one = acc(&["replay", &id]).output().unwrap();
+    let one = String::from_utf8(one.stdout).unwrap();
+    assert!(one.contains("changed") || one.contains("denied"), "{one}");
     let _ = std::fs::remove_dir_all(&dir);
 }

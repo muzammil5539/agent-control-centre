@@ -790,3 +790,135 @@ pub fn phone_approvals(
         );
     }
 }
+
+/// Session replay: pick a run, then step through what the agent did.
+pub fn replay(ui: &mut egui::Ui, pro: bool) {
+    use acc_core::replay::{self, Run};
+    section(ui, "SESSION REPLAY (PRO)", DIM);
+    if !pro {
+        dim(
+            ui,
+            "Step back through what an agent did in a run: each prompt, command, file change and \
+             approval, in order, with the time since the run began. Part of Pro.",
+        );
+        return;
+    }
+    let Some(dir) = acc_core::config::data_dir() else {
+        dim(ui, "No data folder, so there is no history to replay.");
+        return;
+    };
+    let id = ui.scope_id().with("replay");
+    // (when read, the runs, the run picked, the step shown)
+    type Cached = (f64, Vec<Run>, Option<String>, usize);
+    let (mut at, mut runs, mut picked, mut step): Cached =
+        ui.data_mut(|d| d.get_temp(id).unwrap_or((-1e9, vec![], None, 0)));
+    let now = ui.input(|i| i.time);
+    if now - at > 10.0 {
+        runs = replay::from_dir(&dir, 14, acc_core::store::now_secs());
+        runs.truncate(200);
+        at = now;
+    }
+    let tz = acc_core::digest::local_offset();
+    let run = picked
+        .as_ref()
+        .and_then(|p| runs.iter().find(|r| &r.id == p))
+        .cloned();
+    match run {
+        None => {
+            if runs.is_empty() {
+                dim(ui, "No runs in the last 14 days yet.");
+            } else {
+                dim(
+                    ui,
+                    "Runs from the last 14 days, newest first. Pick one to replay it.",
+                );
+            }
+            well(ui, |ui| {
+                for r in runs.iter().take(40) {
+                    ui.horizontal(|ui| {
+                        if button(ui, "Replay", Kind::Ghost).clicked() {
+                            picked = Some(r.id.clone());
+                            step = 0;
+                        }
+                        dim_mono(ui, acc_core::undo::when(r.start, tz));
+                        ui.label(RichText::new(&r.agent).color(FG));
+                        let c = match r.outcome.as_str() {
+                            "failed" | "stopped" => DANGER,
+                            "running" => AMBER,
+                            _ => DIM,
+                        };
+                        ui.label(RichText::new(&r.outcome).size(12.0).color(c));
+                        ui.add(
+                            egui::Label::new(RichText::new(r.title()).size(12.0).color(DIM))
+                                .truncate(),
+                        );
+                    });
+                }
+            });
+        }
+        Some(r) => {
+            let last = r.steps.len().saturating_sub(1);
+            step = step.min(last);
+            ui.horizontal(|ui| {
+                if button(ui, "Back to runs", Kind::Ghost).clicked() {
+                    picked = None;
+                }
+                ui.label(RichText::new(&r.agent).color(FG).strong());
+                dim(
+                    ui,
+                    format!(
+                        "{} · {} · {} files changed, {} approvals",
+                        acc_core::undo::when(r.start, tz),
+                        r.outcome,
+                        r.files,
+                        r.approvals
+                    ),
+                );
+            });
+            ui.horizontal(|ui| {
+                if button(ui, "Previous", Kind::Ghost).clicked() {
+                    step = step.saturating_sub(1);
+                }
+                if button(ui, "Next", Kind::Primary).clicked() {
+                    step = (step + 1).min(last);
+                }
+                ui.add(
+                    egui::Slider::new(&mut step, 0..=last)
+                        .show_value(false)
+                        .trailing_fill(true),
+                );
+                dim(ui, format!("step {} of {}", step + 1, r.steps.len()));
+            });
+            well(ui, |ui| {
+                for (i, st) in r.steps.iter().enumerate().take(step + 1) {
+                    let current = i == step;
+                    ui.horizontal(|ui| {
+                        dim_mono(ui, replay::offset(&r, st.ts));
+                        let c = if st.event.contains("fail") || st.event.contains("denied") {
+                            DANGER
+                        } else if current {
+                            ACCENT
+                        } else {
+                            DIM
+                        };
+                        ui.label(RichText::new(replay::verb(&st.event)).size(12.0).color(c));
+                        let t = RichText::new(&st.message).size(12.0);
+                        ui.add(
+                            egui::Label::new(if current {
+                                t.color(FG).strong()
+                            } else {
+                                t.color(DIM)
+                            })
+                            .truncate(),
+                        );
+                    });
+                }
+            });
+            dim(
+                ui,
+                format!("`acc replay {}` prints this run in a terminal.", r.id),
+            );
+        }
+    }
+    ui.data_mut(|d| d.insert_temp(id, (at, runs, picked, step)));
+}
