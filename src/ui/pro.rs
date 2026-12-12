@@ -603,3 +603,118 @@ fn action_box(ui: &mut egui::Ui, label: &str, value: &mut String, options: &[&st
             }
         });
 }
+
+/// Undo points: git snapshots of each workspace before an agent works on it, with a rollback.
+pub fn undo_points(ui: &mut egui::Ui, cfg: &mut Config, workspaces: &[String], pro: bool) {
+    use acc_core::undo::{self, Point};
+    section(ui, "UNDO POINTS (PRO)", DIM);
+    ui.checkbox(
+        &mut cfg.undo_points,
+        "Snapshot the files before each Claude Code prompt and each launch",
+    );
+    dim(
+        ui,
+        "Works in git repositories. A snapshot keeps untracked files too and never touches your \
+         branches, index or commits. Rolling back puts the files back as they were and takes a \
+         snapshot first, so a rollback can be undone. Commits the agent made stay in history.",
+    );
+    if !pro {
+        if cfg.undo_points {
+            ui.label(
+                RichText::new("Undo points are off until a Pro licence is active.")
+                    .size(12.0)
+                    .color(AMBER),
+            );
+        }
+        return;
+    }
+    let id = ui.scope_id().with("undo-points");
+    // (when read, repos with their newest points, the point waiting for a second click and its
+    // file count, the last result)
+    type Cached = (
+        f64,
+        Vec<(String, Vec<Point>)>,
+        Option<(String, usize)>,
+        Option<Result<String, String>>,
+    );
+    let (mut at, mut repos, mut confirm, mut msg): Cached =
+        ui.data_mut(|d| d.get_temp(id).unwrap_or((-1e9, vec![], None, None)));
+    let now = ui.input(|i| i.time);
+    if now - at > 15.0 {
+        let mut roots: Vec<String> = workspaces
+            .iter()
+            .filter_map(|w| undo::root(std::path::Path::new(w)))
+            .map(|r| r.display().to_string())
+            .collect();
+        roots.sort();
+        roots.dedup();
+        repos = roots
+            .into_iter()
+            .map(|r| {
+                let pts = undo::list(std::path::Path::new(&r));
+                (r, pts.into_iter().take(5).collect())
+            })
+            .filter(|(_, p): &(String, Vec<Point>)| !p.is_empty())
+            .collect();
+        at = now;
+    }
+    if repos.is_empty() {
+        dim(
+            ui,
+            "No undo points yet. They show here for the workspaces of your agents.",
+        );
+    }
+    let offset = acc_core::digest::local_offset();
+    for (root, pts) in &repos {
+        dim_mono(ui, root.clone());
+        well(ui, |ui| {
+            for p in pts {
+                ui.horizontal(|ui| {
+                    dim_mono(ui, undo::when(p.ts, offset));
+                    ui.label(RichText::new(&p.label).color(FG));
+                    let waiting = confirm.as_ref().filter(|(s, _)| *s == p.sha).map(|c| c.1);
+                    match waiting {
+                        Some(n) => {
+                            if button(ui, &format!("Roll back {n} files"), Kind::Danger).clicked() {
+                                msg = Some(
+                                    undo::rollback(std::path::Path::new(root), &p.sha)
+                                        .map(|n| format!("Rolled back {n} files in {root}.")),
+                                );
+                                confirm = None;
+                                at = -1e9;
+                            }
+                            if button(ui, "Cancel", Kind::Ghost).clicked() {
+                                confirm = None;
+                            }
+                        }
+                        None => {
+                            if button(ui, "Roll back", Kind::Ghost).clicked() {
+                                match undo::changes(std::path::Path::new(root), &p.sha) {
+                                    Ok(c) if c.is_empty() => {
+                                        msg = Some(Ok(
+                                            "The files already match this undo point.".into()
+                                        ))
+                                    }
+                                    Ok(c) => confirm = Some((p.sha.clone(), c.len())),
+                                    Err(e) => msg = Some(Err(e)),
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+        });
+    }
+    match &msg {
+        Some(Ok(m)) => dim(ui, m.clone()),
+        Some(Err(e)) => {
+            ui.label(RichText::new(e).size(12.0).color(DANGER));
+        }
+        None => {}
+    }
+    dim(
+        ui,
+        "`acc undo list` and `acc undo rollback ID` work in a terminal too.",
+    );
+    ui.data_mut(|d| d.insert_temp(id, (at, repos, confirm, msg)));
+}

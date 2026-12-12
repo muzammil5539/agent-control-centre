@@ -91,6 +91,12 @@ Compact mode, and an agent launched from the HUD with its output:
 - **Scheduled agents** *(Pro)*. Start a command at a set time, on the days you pick, or every N minutes, from
   Settings > Pro > Scheduled agents. Runs go through the launch queue, so `max_parallel` still applies, and a run is
   skipped while the last one is still going. Times missed while the HUD was closed are skipped, not caught up.
+- **Undo points** *(Pro)*. With `undo_points` on, the files of a git workspace are snapshotted before each
+  Claude Code prompt and each launch from the HUD, untracked files included. Settings > Pro > Undo points lists the last few for each
+  agent's workspace with a Roll back button, and `acc undo list` / `acc undo rollback ID --yes` do the same in a
+  terminal. A rollback restores the files only: your branches, index and commits are left alone, commits the agent
+  made stay in history, and the rollback takes its own snapshot first so it can be undone. The last 50 are kept,
+  as refs under `refs/acc/undo/`.
 - **Smarter queue** *(Pro)*. Queue options on the Launch tab: run a task after another one (it's skipped if that one
   fails), retry a task that fails on its own up to 10 times, and start a task only while the CPU is below a
   percent you pick. Tasks that are ready go ahead of ones still waiting; the Tasks tab says what each one waits for.
@@ -206,6 +212,7 @@ Everything above is free except the items marked *Pro*:
 | Scheduled agents | Start commands at set times or every N minutes |
 | Smarter queue | Run after another task, retry on failure, wait for an idle CPU |
 | File locks | Two agents can't edit the same file at once |
+| Undo points | Snapshot a workspace before an agent runs, roll back in one click |
 | Cost reports | Spend by project, model and day, with a month forecast |
 | Audit log export | Every decision as CSV or JSON |
 
@@ -284,6 +291,7 @@ one JSON object per line). A broken `config.json` falls back to defaults and the
 | `stuck_mins`, `stuck_action` | `0` (off), `alert` | Minutes without progress before a running agent counts as stuck, and then `alert`, `pause`, `stop` or `restart` (agents launched from the HUD). All but `alert` need Pro. |
 | `allow_patterns` | `[]` | Actions approved without asking (`*` wildcard). Never high-risk ones, and never a command chained with `&&`, `;`, `\|` or `>` unless the rule spells that out. |
 | `deny_patterns` | `[]` | Pro: actions refused before anyone is asked (`*` wildcard), whatever the gate. Win over allow rules. |
+| `undo_points` | `false` | Pro: snapshot a git workspace before each Claude Code prompt and each launch, so its files can be rolled back. |
 | `file_locks`, `lock_mins` | `false`, `10` | Pro: refuse an agent's edit to a file another agent is changing; a lock lapses after this many quiet minutes. |
 | `protected_paths` | secrets and keys (see Settings > Pro) | Paths agents may never read or change. A pattern with `/` or `~` matches the full path, one without matches the file name in any folder, `!` makes an exception, `*` matches anything. Empty = off (the app's own folder stays protected). Pro. |
 | `require_registration` | `false` | Only accept agents that called `POST /register`. |

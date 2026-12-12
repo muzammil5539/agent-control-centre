@@ -75,6 +75,9 @@ pub struct Config {
     pub file_locks: bool,
     /// A lock lapses after this many minutes without the holder touching the file.
     pub lock_mins: u32,
+    /// Pro: take a git snapshot of the workspace before each Claude Code turn and each launch,
+    /// so the files can be rolled back (see `undo.rs`).
+    pub undo_points: bool,
     /// Paths agents may never read or change (Pro). See `protect.rs` for the pattern rules.
     pub protected_paths: Vec<String>,
     /// Only accept events from ids handed out by POST /register.
@@ -125,6 +128,7 @@ impl Default for Config {
             deny_patterns: vec![],
             file_locks: false,
             lock_mins: 10,
+            undo_points: false,
             protected_paths: crate::protect::defaults(),
             require_registration: false,
             max_parallel: 2,

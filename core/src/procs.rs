@@ -154,6 +154,19 @@ impl Procs {
         if !dir.is_empty() && !std::path::Path::new(dir).is_dir() {
             return Err(format!("Working directory does not exist: {dir}"));
         }
+        // Undo points (Pro): snapshot the working folder before the agent touches it. Taken
+        // without the store locked, since git can take a moment on a big repository.
+        let undo = !dir.is_empty()
+            && store.lock().unwrap().cfg.undo_points
+            && crate::license::current().pro();
+        if undo
+            && let Err(e) = crate::undo::snapshot(
+                std::path::Path::new(dir),
+                &format!("before launch: {}", crate::store::redact(cmd)),
+            )
+        {
+            log::info("undo point not taken", json!({"dir": dir, "error": e}));
+        }
         self.next += 1;
         let id = format!("managed-{}", self.next);
         let mut c = if cfg!(windows) {
