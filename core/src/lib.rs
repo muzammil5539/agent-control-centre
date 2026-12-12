@@ -12,6 +12,7 @@ pub mod log;
 pub mod phone;
 pub mod procs;
 pub mod protect;
+pub mod remote;
 pub mod replay;
 pub mod report;
 pub mod rules;

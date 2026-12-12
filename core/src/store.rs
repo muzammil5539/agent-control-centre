@@ -401,6 +401,10 @@ pub struct Event {
     pub usage_total: Option<bool>,
     /// With usage_total: the same totals split by model (cost reports).
     pub models: Option<BTreeMap<String, ModelUse>>,
+    /// Pro: set by the API (never by the sender) when the event came in with a remote machine's
+    /// token: the machine's label, which `apply` puts on the id, name and paths.
+    #[serde(skip)]
+    pub machine: Option<String>,
 }
 
 /// Why an event or request was refused.
@@ -562,6 +566,8 @@ pub struct Store {
     pub locks: BTreeMap<String, Lock>,
     /// Phone approvals (Pro): the code waiting to be sent to the bot, and until when it works.
     pub phone_link: Option<(String, u64)>,
+    /// Remote machines (Pro): how each SSH tunnel is doing, keyed by host.
+    pub remote_state: HashMap<String, crate::remote::State>,
     seen_ids: VecDeque<String>,
     seq: u64,
     dir: Option<PathBuf>,
@@ -605,7 +611,7 @@ fn append_jsonl<T: Serialize>(dir: &Option<PathBuf>, name: &str, item: &T) -> bo
         .is_ok()
 }
 
-fn clip(s: String, n: usize) -> String {
+pub(crate) fn clip(s: String, n: usize) -> String {
     if s.chars().count() > n {
         s.chars().take(n - 1).collect::<String>() + "…"
     } else {
@@ -836,12 +842,24 @@ impl Store {
         workspace: &str,
         pid: Option<u32>,
     ) -> Result<String, Error> {
+        self.register_from(None, name, capabilities, workspace, pid)
+    }
+
+    /// `register` for an agent on a remote machine (Pro): the id, name and workspace carry its label.
+    pub fn register_from(
+        &mut self,
+        machine: Option<&str>,
+        name: &str,
+        capabilities: Vec<String>,
+        workspace: &str,
+        pid: Option<u32>,
+    ) -> Result<String, Error> {
         if self.agents.len() >= AGENT_CAP {
             return Err(Error::TooManyAgents);
         }
         let mut b = [0u8; 6];
         let _ = getrandom::fill(&mut b);
-        let id = format!(
+        let mut id = format!(
             "a-{}",
             b.iter().map(|x| format!("{x:02x}")).collect::<String>()
         );
@@ -849,6 +867,13 @@ impl Store {
         if a.name.is_empty() {
             a.name = id.clone();
         }
+        let mut workspace = workspace.to_string();
+        if let Some(l) = machine {
+            id = crate::remote::scoped_id(l, &id);
+            a.name = crate::remote::scoped_name(l, &a.name);
+            workspace = crate::remote::scope_path(l, &workspace);
+        }
+        let workspace = workspace.as_str();
         a.registered = true;
         a.capabilities = capabilities
             .into_iter()
@@ -867,9 +892,12 @@ impl Store {
     }
 
     /// Apply one event. Err = refused. Notices land in `outbox`.
-    pub fn apply(&mut self, e: Event) -> Result<(), Error> {
+    pub fn apply(&mut self, mut e: Event) -> Result<(), Error> {
         if !EVENTS.contains(&e.event.as_str()) {
             return Err(Error::UnknownEvent);
+        }
+        if let Some(l) = e.machine.clone() {
+            crate::remote::scope_event(&l, &mut e);
         }
         if e.protocol_version.is_some_and(|v| v != PROTOCOL_VERSION) {
             return Err(Error::UnsupportedVersion);
@@ -1305,7 +1333,10 @@ impl Store {
     /// Only agent-reported paths are used, so attribution is never guessed.
     fn file_changed(&mut self, id: &str, name: &str, workspace: &str, path: &str) {
         // has_root, not is_absolute: on Windows "/w/src" is rooted but has no drive letter
-        let full = if Path::new(path).has_root() || workspace.is_empty() {
+        let full = if Path::new(path).has_root()
+            || workspace.is_empty()
+            || crate::remote::scoped_path(path)
+        {
             path.to_string()
         } else {
             format!("{workspace}/{path}")

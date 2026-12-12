@@ -101,6 +101,14 @@ Compact mode, and an agent launched from the HUD with its output:
   there's no server. Only taps from the linked chat count, a request can be answered once, and one that changed
   or expired can't be approved. High-risk requests stay at the computer unless you turn on `phone_high_risk`.
   The request text goes to Telegram with keys and passwords taken out.
+- **Remote machines** *(Pro)*. Watch and approve agents on your other Linux or macOS computers over your own
+  SSH. Add the machine in Settings > Pro > Remote machines with the name you use after `ssh` (an alias from
+  `~/.ssh/config`, `host` or `user@host`), press Set up, then run `acc install-hooks` on that machine once. The
+  HUD keeps `ssh -R` open to each machine with your SSH key, so `acc` there reaches this HUD at its usual address;
+  no server, no open port. Agents from a machine show with `@name` after them. Each machine gets its own token,
+  which can report its own agents and wait for your answers but can't see this computer's agents, history or
+  settings, and approvals are still answered here. Protected files and undo points on that machine follow its
+  own settings.
 - **Undo points** *(Pro)*. With `undo_points` on, the files of a git workspace are snapshotted before each
   Claude Code prompt and each launch from the HUD, untracked files included. Settings > Pro > Undo points lists the last few for each
   agent's workspace with a Roll back button, and `acc undo list` / `acc undo rollback ID --yes` do the same in a
@@ -225,6 +233,7 @@ Everything above is free except the items marked *Pro*:
 | Undo points | Snapshot a workspace before an agent runs, roll back in one click |
 | Phone approvals | Approve or deny from Telegram, no server needed |
 | Session replay | Step through what an agent did in a run |
+| Remote machines | Agents on your other computers, over your own SSH |
 | Cost reports | Spend by project, model and day, with a month forecast |
 | Audit log export | Every decision as CSV or JSON |
 
@@ -304,6 +313,7 @@ one JSON object per line). A broken `config.json` falls back to defaults and the
 | `allow_patterns` | `[]` | Actions approved without asking (`*` wildcard). Never high-risk ones, and never a command chained with `&&`, `;`, `\|` or `>` unless the rule spells that out. |
 | `deny_patterns` | `[]` | Pro: actions refused before anyone is asked (`*` wildcard), whatever the gate. Win over allow rules. |
 | `phone_approvals`, `telegram_token`, `telegram_chat`, `phone_high_risk` | `false`, `""`, `0`, `false` | Pro: send approval requests to your own Telegram bot and answer them there. The chat is set by the link code; high-risk requests stay at the computer unless `phone_high_risk` is on. |
+| `remotes` | `[]` | Pro: other machines whose agents report here, each `{"host", "token", "enabled"}`. Add them in Settings > Pro > Remote machines; Set up makes the token and copies it over SSH. |
 | `undo_points` | `false` | Pro: snapshot a git workspace before each Claude Code prompt and each launch, so its files can be rolled back. |
 | `file_locks`, `lock_mins` | `false`, `10` | Pro: refuse an agent's edit to a file another agent is changing; a lock lapses after this many quiet minutes. |
 | `protected_paths` | secrets and keys (see Settings > Pro) | Paths agents may never read or change. A pattern with `/` or `~` matches the full path, one without matches the file name in any folder, `!` makes an exception, `*` matches anything. Empty = off (the app's own folder stays protected). Pro. |

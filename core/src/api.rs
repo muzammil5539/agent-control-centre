@@ -1,7 +1,7 @@
 //! The local HTTP API as a function over the store, so it is tested without sockets or a window.
 use crate::procs::{self, Sig};
 use crate::store::{Event, PROTOCOL_VERSION, Source, Store, now_secs};
-use crate::{auth, log};
+use crate::{auth, log, remote};
 use serde_json::{Value, json};
 use std::{
     io::Read,
@@ -56,7 +56,18 @@ impl Api {
                 json!({"ok": true, "version": env!("CARGO_PKG_VERSION"), "protocol_version": PROTOCOL_VERSION}),
             );
         }
-        if !auth::check(bearer, &self.token) {
+        // A remote machine's token (Pro) is a narrower key: see `remote.rs`.
+        let machine = if auth::check(bearer, &self.token) {
+            None
+        } else if let Some(r) = s
+            .cfg
+            .remotes
+            .iter()
+            .find(|r| r.enabled && !r.token.is_empty() && auth::check(bearer, &r.token))
+            && crate::license::current().pro()
+        {
+            Some(remote::label(&r.host))
+        } else {
             log::warn(
                 "request refused: missing or wrong token",
                 json!({"path": path}),
@@ -65,15 +76,32 @@ impl Api {
                 401,
                 json!({"error": "missing or wrong token; see `acc token` for the file to read"}),
             );
-        }
+        };
         if body.len() > MAX_BODY {
             return (413, json!({"error": "body too large (64 KiB limit)"}));
         }
         let parts: Vec<&str> = path.trim_matches('/').split('/').collect();
+        if let Some(l) = &machine {
+            let mine = |id: &str| id.starts_with(&format!("{l}:"));
+            let ok = match (method, parts.as_slice()) {
+                // GET agents/<id> is how a hook asks whether the HUD is holding it; ids are scoped below.
+                ("POST", ["event" | "register" | "locks"]) | ("GET", ["agents", _]) => true,
+                ("GET", ["approvals", id]) => {
+                    s.approvals.iter().any(|a| a.id == *id && mine(&a.agent_id))
+                }
+                _ => false,
+            };
+            if !ok {
+                return (
+                    403,
+                    json!({"error": "a remote machine's token can report events and wait for its own approvals, nothing more"}),
+                );
+            }
+        }
         match (method, parts.as_slice()) {
             ("POST", ["event"]) => match serde_json::from_str::<Event>(body) {
                 Err(e) => (400, json!({"error": e.to_string()})),
-                Ok(e) => match s.apply(e) {
+                Ok(e) => match s.apply(Event { machine: machine.clone(), ..e }) {
                     Ok(()) => (200, json!({"ok": true})),
                     Err(e) => {
                         log::warn("event refused", json!({"reason": e.to_string()}));
@@ -86,7 +114,8 @@ impl Api {
                 let caps = v["capabilities"].as_array().map_or(vec![], |a| {
                     a.iter().filter_map(|c| c.as_str().map(String::from)).collect()
                 });
-                match s.register(
+                match s.register_from(
+                    machine.as_deref(),
                     v["name"].as_str().unwrap_or(""),
                     caps,
                     v["workspace"].as_str().unwrap_or(""),
@@ -97,10 +126,13 @@ impl Api {
                 }
             }
             ("GET", ["agents"]) => (200, s.agents.iter().map(|(id, a)| Store::agent_json(id, a)).collect()),
-            ("GET", ["agents", id]) => match s.agents.get(*id) {
-                Some(a) => (200, Store::agent_json(id, a)),
-                None => (404, json!({"error": "unknown agent"})),
-            },
+            ("GET", ["agents", id]) => {
+                let id = machine.as_deref().map_or(id.to_string(), |l| remote::scoped_id(l, id));
+                match s.agents.get(&id) {
+                    Some(a) => (200, Store::agent_json(&id, a)),
+                    None => (404, json!({"error": "unknown agent"})),
+                }
+            }
             // Control is limited to processes the user launched from the HUD: a client must not be able
             // to point the HUD at an arbitrary pid. The API can never start a process.
             ("POST", ["agents", id, "command"]) => {
@@ -157,13 +189,24 @@ impl Api {
                 let Some(id) = v["agent_id"].as_str().filter(|i| !i.is_empty()) else {
                     return (400, json!({"error": "agent_id is required"}));
                 };
-                let paths: Vec<String> = v["paths"]
+                let mut id = id.to_string();
+                let mut paths: Vec<String> = v["paths"]
                     .as_array()
                     .map(|a| a.iter().filter_map(Value::as_str).take(50).map(String::from).collect())
                     .unwrap_or_default();
-                match s.claim(id, &paths) {
+                if let Some(l) = &machine {
+                    id = remote::scoped_id(l, &id);
+                    paths = paths.iter().map(|p| remote::scope_path(l, p)).collect();
+                }
+                match s.claim(&id, &paths) {
                     Ok(()) => (200, json!({"ok": true, "locks": s.locks_on()})),
-                    Err((path, holder)) => (409, json!({"error": "locked", "path": path, "held_by": holder})),
+                    Err((path, holder)) => {
+                        let path = machine
+                            .as_ref()
+                            .and_then(|l| path.strip_prefix(&format!("{l}:")).map(String::from))
+                            .unwrap_or(path);
+                        (409, json!({"error": "locked", "path": path, "held_by": holder}))
+                    }
                 }
             }
             ("GET", ["notifications"]) => (200, json!(s.notes)),
@@ -389,5 +432,47 @@ mod tests {
         assert!(s.history.len() <= 2000 && s.notes.len() <= 300); // bounded buffers
         assert!(took.as_secs() < 5, "10k events took {took:?}");
         eprintln!("10,000 events through the API handler in {took:?}");
+    }
+
+    #[test]
+    fn a_remote_machine_token_is_scoped_to_its_own_agents() {
+        let (mut a, mut s) = api();
+        s.cfg.remotes = vec![crate::remote::Remote {
+            host: "me@devbox".into(),
+            token: "rtok".into(),
+            enabled: true,
+        }];
+        const R: Option<&str> = Some("Bearer rtok");
+        let ev =
+            r#"{"event":"agent.started","agent_id":"s1","name":"Claude","workspace":"/home/u/p"}"#;
+        assert_eq!(a.handle(&mut s, "POST", "/event", R, ev).0, 200);
+        let ag = &s.agents["devbox:s1"];
+        assert_eq!(ag.name, "Claude @devbox");
+        assert_eq!(ag.workspace, "devbox:/home/u/p");
+        // It can't read or control anything here.
+        for (m, p) in [
+            ("GET", "/agents"),
+            ("GET", "/history"),
+            ("GET", "/export"),
+            ("GET", "/approvals"),
+            ("GET", "/notifications"),
+            ("POST", "/agents/devbox:s1/command"),
+        ] {
+            assert_eq!(a.handle(&mut s, m, p, R, "{}").0, 403, "{m} {p}");
+        }
+        let ask = r#"{"event":"approval.required","agent_id":"s1","approval_id":"r9","detail":"rm -rf build"}"#;
+        assert_eq!(a.handle(&mut s, "POST", "/event", R, ask).0, 200);
+        assert_eq!(a.handle(&mut s, "GET", "/approvals/r9", R, "").0, 200);
+        let local =
+            r#"{"event":"approval.required","agent_id":"l1","approval_id":"r10","detail":"ls"}"#;
+        assert_eq!(a.handle(&mut s, "POST", "/event", T, local).0, 200);
+        assert_eq!(a.handle(&mut s, "GET", "/approvals/r10", R, "").0, 403);
+        let reg = a
+            .handle(&mut s, "POST", "/register", R, r#"{"name":"Bot"}"#)
+            .1;
+        assert!(reg["agent_id"].as_str().unwrap().starts_with("devbox:a-"));
+        // Disabled or unknown machine tokens are refused like any wrong token.
+        s.cfg.remotes[0].enabled = false;
+        assert_eq!(a.handle(&mut s, "POST", "/event", R, ev).0, 401);
     }
 }

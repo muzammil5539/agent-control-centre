@@ -2335,9 +2335,13 @@ impl App {
             .agents
             .values()
             .map(|a| a.workspace.clone())
-            .filter(|w| !w.is_empty())
+            .filter(|w| !w.is_empty() && !acc_core::remote::scoped_path(w))
             .collect();
         pro_panel(ui, |ui| pro::undo_points(ui, cfg, &spaces, status.pro()));
+        let remotes = self.store.lock().unwrap().remote_state.clone();
+        pro_panel(ui, |ui| {
+            pro::remote_machines(ui, cfg, &remotes, status.pro())
+        });
         let mut link = self.store.lock().unwrap().phone_link.clone();
         let had = link.clone();
         pro_panel(ui, |ui| {

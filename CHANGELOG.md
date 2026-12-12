@@ -37,6 +37,11 @@
 - **Diff in the approval (Pro).** `acc hook` sends the lines an Edit, MultiEdit or Write would change (Write is
   compared with the file on disk) as `diff` on `approval.required`; the HUD shows them under the request in green
   and red. Not part of the action hash, not in history, exports or webhooks.
+- **Remote machines (Pro).** `remotes`: agents on other Linux or macOS machines report to this HUD through an
+  `ssh -R` tunnel the HUD keeps open with the user's own SSH key (BatchMode, loopback only on both ends, closes
+  when the HUD exits). Set up copies a per-machine token over SSH on stdin. A machine token can only post
+  events, register, claim locks and read its own agents and approvals, all scoped to `label:` ids, names
+  tagged `@label`. `config.json` is now saved owner-only on Linux and macOS. Decision 0007.
 - **Session replay (Pro).** Activity > Replay and `acc replay [RUN]`: history split into runs (start to
   finish, fail or stop, or the next prompt) per agent, stepped through in order with the time since the start.
 - **Phone approvals (Pro).** `phone_approvals`, `telegram_token`, `telegram_chat`, `phone_high_risk`: waiting

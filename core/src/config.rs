@@ -86,6 +86,8 @@ pub struct Config {
     pub telegram_chat: i64,
     /// Let high-risk requests be approved from the phone too. Off: they are answered at the computer.
     pub phone_high_risk: bool,
+    /// Pro: other machines whose agents report here over your own SSH (see `remote.rs`).
+    pub remotes: Vec<crate::remote::Remote>,
     /// Paths agents may never read or change (Pro). See `protect.rs` for the pattern rules.
     pub protected_paths: Vec<String>,
     /// Only accept events from ids handed out by POST /register.
@@ -141,6 +143,7 @@ impl Default for Config {
             telegram_token: String::new(),
             telegram_chat: 0,
             phone_high_risk: false,
+            remotes: vec![],
             protected_paths: crate::protect::defaults(),
             require_registration: false,
             max_parallel: 2,
@@ -238,7 +241,14 @@ impl Config {
         let p = path().ok_or("no data directory")?;
         let _ = std::fs::create_dir_all(p.parent().unwrap_or(&p));
         std::fs::write(&p, serde_json::to_string_pretty(self).unwrap_or_default())
-            .map_err(|e| format!("cannot save {}: {e}", p.display()))
+            .map_err(|e| format!("cannot save {}: {e}", p.display()))?;
+        // It holds the bot and machine tokens, so only this account may read it.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600));
+        }
+        Ok(())
     }
 }
 

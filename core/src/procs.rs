@@ -663,7 +663,9 @@ pub fn watch(store: Arc<Mutex<Store>>, wake: Wake) {
                 }
                 s.agents
                     .values()
-                    .filter(|a| !a.workspace.is_empty())
+                    .filter(|a| {
+                        !a.workspace.is_empty() && !crate::remote::scoped_path(&a.workspace)
+                    })
                     .map(|a| a.workspace.clone())
                     .collect::<HashSet<_>>()
                     .into_iter()
