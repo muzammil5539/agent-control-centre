@@ -719,6 +719,174 @@ pub fn undo_points(ui: &mut egui::Ui, cfg: &mut Config, workspaces: &[String], p
     ui.data_mut(|d| d.insert_temp(id, (at, repos, confirm, msg)));
 }
 
+/// Remote machines: agents on your other computers report here over your own SSH.
+pub fn remote_machines(
+    ui: &mut egui::Ui,
+    cfg: &mut Config,
+    state: &std::collections::HashMap<String, acc_core::remote::State>,
+    pro: bool,
+) {
+    use acc_core::remote;
+    use std::sync::Mutex;
+    // Finished "Set up" runs: (host, the token sent, what happened). Filled by a background thread.
+    type Done = (String, String, Result<String, String>);
+    static DONE: Mutex<Vec<Done>> = Mutex::new(Vec::new());
+    static BUSY: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    section(ui, "REMOTE MACHINES (PRO)", DIM);
+    dim(
+        ui,
+        "Watch and approve agents on your other computers. The HUD connects with your own ssh, \
+         signing in with your SSH key (no password prompts), and nothing goes through a server. \
+         Each machine needs acc installed and `acc install-hooks` run once. Linux and macOS machines.",
+    );
+    if !pro {
+        if !cfg.remotes.is_empty() {
+            ui.label(
+                RichText::new("Remote machines are off until a Pro licence is active.")
+                    .size(12.0)
+                    .color(AMBER),
+            );
+        }
+        return;
+    }
+    let id = ui.scope_id().with("remote-machines");
+    // (host being typed, host waiting for a second click on Remove, message per host)
+    type Cached = (
+        String,
+        Option<String>,
+        Vec<(String, Result<String, String>)>,
+    );
+    let (mut new_host, mut confirm, mut msgs): Cached =
+        ui.data_mut(|d| d.get_temp(id).unwrap_or_default());
+    for (host, token, res) in DONE.lock().unwrap().drain(..) {
+        if res.is_ok()
+            && let Some(r) = cfg.remotes.iter_mut().find(|r| r.host == host)
+        {
+            r.token = token;
+            r.enabled = true;
+        }
+        msgs.retain(|(h, _)| *h != host);
+        msgs.push((host, res));
+    }
+    let busy = BUSY.lock().unwrap().clone();
+    if !busy.is_empty() {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(300));
+    }
+    let mut drop = None;
+    for (i, r) in cfg.remotes.iter_mut().enumerate() {
+        well(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut r.enabled, "");
+                ui.label(RichText::new(&r.host).color(FG).monospace());
+                let st = state.get(&r.host);
+                let (text, color) = if busy.contains(&r.host) {
+                    ("Setting up…".to_string(), DIM)
+                } else if r.token.is_empty() {
+                    ("Not set up".to_string(), DIM)
+                } else if !r.enabled {
+                    ("Off".to_string(), DIM)
+                } else if st.is_some_and(|s| s.up) {
+                    ("Connected".to_string(), ACCENT)
+                } else if let Some(e) = st.filter(|s| !s.error.is_empty()) {
+                    (e.error.clone(), DANGER)
+                } else {
+                    ("Connecting…".to_string(), DIM)
+                };
+                ui.label(RichText::new(text).size(12.0).color(color));
+            });
+            ui.horizontal(|ui| {
+                let label = if r.token.is_empty() {
+                    "Set up"
+                } else {
+                    "Set up again"
+                };
+                if !busy.contains(&r.host) && button(ui, label, Kind::Primary).clicked() {
+                    let (host, token) = (r.host.clone(), remote::new_token());
+                    BUSY.lock().unwrap().push(host.clone());
+                    let ctx = ui.ctx().clone();
+                    std::thread::spawn(move || {
+                        let res = remote::setup(&host, &token);
+                        BUSY.lock().unwrap().retain(|h| *h != host);
+                        DONE.lock().unwrap().push((host, token, res));
+                        ctx.request_repaint();
+                    });
+                }
+                if confirm.as_deref() == Some(r.host.as_str()) {
+                    if button(ui, "Remove for good", Kind::Danger).clicked() {
+                        drop = Some(i);
+                        confirm = None;
+                    }
+                    if button(ui, "Cancel", Kind::Ghost).clicked() {
+                        confirm = None;
+                    }
+                } else if button(ui, "Remove", Kind::Ghost).clicked() {
+                    confirm = Some(r.host.clone());
+                }
+            });
+            match msgs.iter().find(|(h, _)| *h == r.host).map(|m| &m.1) {
+                Some(Ok(m)) => dim(ui, m.clone()),
+                Some(Err(e)) => {
+                    ui.label(RichText::new(e).size(12.0).color(DANGER));
+                }
+                None => {}
+            }
+        });
+    }
+    if let Some(i) = drop {
+        let host = cfg.remotes.remove(i).host;
+        msgs.retain(|(h, _)| *h != host);
+    }
+    ui.horizontal(|ui| {
+        ui.add(
+            egui::TextEdit::singleline(&mut new_host)
+                .hint_text("devbox or me@build.example.com")
+                .desired_width(260.0)
+                .font(egui::TextStyle::Monospace),
+        );
+        if button(ui, "Add machine", Kind::Ghost).clicked() {
+            let h = new_host.trim().to_string();
+            let err = if !remote::valid_host(&h) {
+                Some("Type the name you use with ssh, like devbox or me@10.0.0.5.")
+            } else if cfg.remotes.iter().any(|r| r.host == h) {
+                Some("That machine is already in the list.")
+            } else if cfg
+                .remotes
+                .iter()
+                .any(|r| remote::label(&r.host) == remote::label(&h))
+            {
+                Some("Another machine already uses that name.")
+            } else {
+                None
+            };
+            match err {
+                Some(e) => {
+                    msgs.retain(|(m, _)| !m.is_empty());
+                    msgs.push((String::new(), Err(e.into())));
+                }
+                None => {
+                    cfg.remotes.push(remote::Remote {
+                        host: h,
+                        ..Default::default()
+                    });
+                    msgs.retain(|(m, _)| !m.is_empty());
+                    new_host.clear();
+                }
+            }
+        }
+    });
+    if let Some((_, Err(e))) = msgs.iter().find(|(h, _)| h.is_empty()) {
+        ui.label(RichText::new(e).size(12.0).color(DANGER));
+    }
+    dim(
+        ui,
+        "Agents from a machine show with @name after them. A machine's token lets it report its own \
+         agents and wait for your answers. It can't see this computer's agents, history or settings, \
+         and approvals are still answered here. Set up again to replace a machine's token.",
+    );
+    ui.data_mut(|d| d.insert_temp(id, (new_host, confirm, msgs)));
+}
+
 /// Phone approvals: answer requests from a Telegram bot of your own.
 pub fn phone_approvals(
     ui: &mut egui::Ui,

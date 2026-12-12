@@ -191,6 +191,10 @@ fn main() -> eframe::Result {
                 let (s, wake) = (s.clone(), wake.clone());
                 move || acc_core::phone::run(s, wake) // idle unless phone approvals are on
             });
+            std::thread::spawn({
+                let (s, wake, addr) = (s.clone(), wake.clone(), cfg.addr.clone());
+                move || acc_core::remote::run(s, wake, addr) // idle until a machine is added
+            });
             let procs = Arc::new(Mutex::new(Procs::default()));
 
             // Ticker: heartbeat/approval expiry, managed-process exits, the launch queue and saving
