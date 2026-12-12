@@ -5,6 +5,7 @@ pub mod audit;
 pub mod auth;
 pub mod cli;
 pub mod config;
+pub mod digest;
 pub mod license;
 pub mod log;
 pub mod procs;

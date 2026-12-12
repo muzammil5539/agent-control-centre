@@ -63,6 +63,10 @@ pub struct Config {
     pub stuck_mins: u32,
     /// What happens to a stuck agent: alert | pause | stop | restart. All but alert need Pro.
     pub stuck_action: String,
+    /// Pro: send a summary of the day to the webhooks once a day.
+    pub digest: bool,
+    /// Local hour (0 to 23) at or after which the daily digest goes out.
+    pub digest_hour: u32,
     /// Actions matching one of these (`*` wildcard) are approved without asking. Never applies to high-risk actions.
     pub allow_patterns: Vec<String>,
     /// Paths agents may never read or change (Pro). See `protect.rs` for the pattern rules.
@@ -103,6 +107,8 @@ impl Default for Config {
             budget_action: "alert".into(),
             stuck_mins: 0,
             stuck_action: "alert".into(),
+            digest: false,
+            digest_hour: 18,
             allow_patterns: vec![],
             protected_paths: crate::protect::defaults(),
             require_registration: false,

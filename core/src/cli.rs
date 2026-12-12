@@ -434,6 +434,7 @@ const USAGE: &str = "usage: acc emit <event> <agent_id> [--name N] [--task T] [-
        acc status | acc export   (print agents / a diagnostic report as JSON)
        acc token   (print the path of the API token file)
        acc audit [--since DAYS] [--format csv|json] [--out FILE]   (approvals, answers and controls; Pro)
+       acc digest [--hours N] [--send]   (summary of the last N hours, default 24; --send posts it to your webhooks; Pro)
        acc license [status | activate KEY | deactivate]
        acc webhook-test URL [--kind slack|discord|ntfy|json]   (send a sample alert)";
 
@@ -602,6 +603,7 @@ pub fn main() {
             None => std::process::exit(1),
         },
         Some("audit") => std::process::exit(audit(&args)),
+        Some("digest") => std::process::exit(digest_cmd(&args)),
         Some("license") => std::process::exit(license_cmd(&args)),
         Some("webhook-test") if args.len() >= 2 => std::process::exit(webhook_test(&args)),
         _ => eprintln!("{USAGE}"),
@@ -652,6 +654,46 @@ fn audit(args: &[String]) -> i32 {
         None => {
             print!("{body}");
             0
+        }
+    }
+}
+
+fn digest_cmd(args: &[String]) -> i32 {
+    let status = crate::license::current();
+    if !status.pro() {
+        eprintln!(
+            "acc digest is a Pro feature ({}). `acc license activate KEY` unlocks it.",
+            status.label()
+        );
+        return 1;
+    }
+    let Some(dir) = crate::config::data_dir() else {
+        eprintln!("acc digest: no data directory");
+        return 1;
+    };
+    let hours = match flag(args, "--hours").map(|h| h.parse::<u64>()) {
+        Some(Ok(h)) if h > 0 => h,
+        Some(_) => {
+            eprintln!("acc digest: --hours takes a number above 0");
+            return 1;
+        }
+        None => 24,
+    };
+    let (now, offset) = (crate::store::now_secs(), crate::digest::local_offset());
+    let d = crate::digest::from_dir(&dir, now.saturating_sub(hours * 3600), now + 1);
+    let n = crate::digest::notice(&d, &crate::digest::label(now, offset));
+    println!("{}\n{}", n.title, n.body);
+    if !args.iter().any(|a| a == "--send") {
+        return 0;
+    }
+    match crate::digest::send(&crate::config::Config::load().0.webhooks, &n) {
+        Ok(k) => {
+            eprintln!("sent to {k} webhook{}", if k == 1 { "" } else { "s" });
+            0
+        }
+        Err(e) => {
+            eprintln!("acc digest: {e}");
+            1
         }
     }
 }

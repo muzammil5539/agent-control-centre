@@ -191,6 +191,18 @@ pub fn glob(pattern: &str, text: &str) -> bool {
     true
 }
 
+/// One increase in an agent's spend, kept in `usage.jsonl` for the daily digest and cost reports.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Spend {
+    pub ts: u64,
+    pub agent_id: String,
+    pub agent: String,
+    #[serde(default)]
+    pub workspace: String,
+    pub tokens: u64,
+    pub cost_usd: f64,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Usage {
     pub tokens_in: u64,
@@ -648,6 +660,10 @@ impl Store {
         s.notes = load_jsonl(&dir.join("notifications.jsonl"), NOTES_CAP, |n: &Note| {
             n.ts >= oldest
         });
+        // usage.jsonl is read by the digest, not kept in memory: this only trims old lines
+        let _: VecDeque<Spend> = load_jsonl(&dir.join("usage.jsonl"), 20_000, |sp: &Spend| {
+            sp.ts >= oldest
+        });
         s.seq = s.history.iter().map(|e| e.seq).max().unwrap_or(0);
         if let Ok(t) = std::fs::read_to_string(dir.join("agents.json")) {
             match serde_json::from_str::<BTreeMap<String, Agent>>(&t) {
@@ -936,6 +952,7 @@ impl Store {
         if new == Status::Done {
             a.progress = 100;
         }
+        let before = a.usage;
         if e.usage_total == Some(true) {
             a.usage.tokens_in = e.tokens_in.unwrap_or(a.usage.tokens_in);
             a.usage.tokens_out = e.tokens_out.unwrap_or(a.usage.tokens_out);
@@ -946,6 +963,28 @@ impl Store {
             a.usage.cost_usd += e.cost_usd.unwrap_or(0.0).max(0.0);
         }
         a.usage.latency_ms = e.latency_ms.unwrap_or(a.usage.latency_ms);
+        let spend = {
+            let u = a.usage;
+            let (t0, t1) = (
+                before.tokens_in + before.tokens_out,
+                u.tokens_in + u.tokens_out,
+            );
+            // a total that went down is a new session reporting from zero
+            let fresh = t1 < t0 || u.cost_usd < before.cost_usd;
+            let (tokens, cost) = if fresh {
+                (t1, u.cost_usd)
+            } else {
+                (t1 - t0, u.cost_usd - before.cost_usd)
+            };
+            (tokens > 0 || cost > 0.0).then(|| Spend {
+                ts: now_secs(),
+                agent_id: id.clone(),
+                agent: a.name.clone(),
+                workspace: a.workspace.clone(),
+                tokens,
+                cost_usd: cost,
+            })
+        };
         match kind {
             "tool.failed" | "agent.failed" => a.errors += 1,
             "tool.completed" | "agent.completed" | "agent.started" => {
@@ -997,6 +1036,9 @@ impl Store {
             a.task.clone(),
             a.workspace.clone(),
         );
+        if let Some(sp) = spend {
+            append_jsonl(&self.dir, "usage.jsonl", &sp);
+        }
         if was_lost {
             self.record(&id, &name, "agent.reconnected", "");
         }
@@ -2081,6 +2123,39 @@ mod tests {
                     .unwrap()
                     .is_empty()
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn spend_is_logged_as_increases_for_the_digest() {
+        let dir = std::env::temp_dir().join(format!("acc-spend-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut s = Store {
+            dir: Some(dir.clone()),
+            ..Default::default()
+        };
+        let usage = |tokens: u64, cost: f64, total: bool| Event {
+            tokens_in: Some(tokens),
+            cost_usd: Some(cost),
+            usage_total: total.then_some(true),
+            ..ev("agent.progress", "a")
+        };
+        s.apply(usage(100, 0.5, false)).unwrap(); // an increment
+        s.apply(usage(300, 1.5, true)).unwrap(); // a running total: logs the difference
+        s.apply(usage(300, 1.5, true)).unwrap(); // same total again: nothing to log
+        s.apply(usage(50, 0.25, true)).unwrap(); // went down: a new session from zero
+        s.apply(ev("agent.completed", "a")).unwrap();
+        let sp: Vec<Spend> = std::fs::read_to_string(dir.join("usage.jsonl"))
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        let got: Vec<(u64, f64)> = sp.iter().map(|x| (x.tokens, x.cost_usd)).collect();
+        assert_eq!(got, vec![(100, 0.5), (200, 1.0), (50, 0.25)]);
+        let d = crate::digest::from_dir(&dir, 0, u64::MAX);
+        assert_eq!((d.finished(), d.tokens()), (1, 350));
+        assert!((d.cost_usd() - 1.75).abs() < 1e-9);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
