@@ -27,7 +27,7 @@ pub fn protected_files(ui: &mut egui::Ui, cfg: &mut Config, pro: bool) {
     }
     let id = ui.scope_id().with("protected-new");
     let mut new: String = ui.data_mut(|d| d.get_temp(id).unwrap_or_default());
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.add(
             egui::TextEdit::singleline(&mut new)
                 .hint_text("~/work/secrets/*")
@@ -119,7 +119,7 @@ pub fn deny_rules(ui: &mut egui::Ui, cfg: &mut Config, pro: bool) {
     );
     let mut drop = None;
     for (i, p) in cfg.deny_patterns.iter().enumerate() {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if button(ui, "Remove", Kind::Ghost).clicked() {
                 drop = Some(i);
             }
@@ -131,7 +131,7 @@ pub fn deny_rules(ui: &mut egui::Ui, cfg: &mut Config, pro: bool) {
     }
     let id = ui.scope_id().with("deny-new");
     let mut new: String = ui.data_mut(|d| d.get_temp(id).unwrap_or_default());
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.add(
             egui::TextEdit::singleline(&mut new)
                 .hint_text("*git push --force*")
@@ -410,7 +410,8 @@ pub fn schedules(ui: &mut egui::Ui, cfg: &mut Config, pro: bool) {
 }
 
 /// Cost report: what agents spent, by project and model, and where the month is heading.
-pub fn cost_report(ui: &mut egui::Ui, pro: bool) {
+/// Returns the report as CSV when Export is pressed; the window saves it like the other exports.
+pub fn cost_report(ui: &mut egui::Ui, pro: bool) -> Option<String> {
     use acc_core::report::{self, Report};
     section(ui, "COST REPORT (PRO)", DIM);
     if !pro {
@@ -418,16 +419,16 @@ pub fn cost_report(ui: &mut egui::Ui, pro: bool) {
             ui,
             "Spend by project, model, agent and day, with a forecast for the month. Part of Pro.",
         );
-        return;
+        return None;
     }
     let Some(dir) = acc_core::config::data_dir() else {
         dim(ui, "No data folder, so there is no spend to report.");
-        return;
+        return None;
     };
     let id = ui.scope_id().with("cost-report");
-    type Cached = (u64, f64, Option<Report>, Option<Result<String, String>>);
-    let (mut days, mut at, mut cached, mut msg): Cached =
-        ui.data_mut(|d| d.get_temp(id).unwrap_or((30, 0.0, None, None)));
+    type Cached = (u64, f64, Option<Report>);
+    let (mut days, mut at, mut cached): Cached =
+        ui.data_mut(|d| d.get_temp(id).unwrap_or((30, 0.0, None)));
     ui.horizontal(|ui| {
         for d in [7u64, 30, 90] {
             if ui
@@ -494,18 +495,12 @@ pub fn cost_report(ui: &mut egui::Ui, pro: bool) {
              tokens and cost_usd with their events.",
         );
     }
-    if button(ui, "Export cost report (CSV)", Kind::Ghost).clicked() {
-        msg = Some(report::export_to_file(&r).map(|p| format!("Saved to {}", p.display())));
-    }
-    match &msg {
-        Some(Ok(m)) => dim(ui, m.clone()),
-        Some(Err(e)) => {
-            ui.label(RichText::new(e).size(12.0).color(DANGER));
-        }
-        None => {}
-    }
+    let csv = button(ui, "Export cost report (CSV)", Kind::Ghost)
+        .clicked()
+        .then(|| report::csv(&r));
     dim(ui, "`acc report` prints the full report in a terminal.");
-    ui.data_mut(|d| d.insert_temp(id, (days, at, cached, msg)));
+    ui.data_mut(|d| d.insert_temp(id, (days, at, cached)));
+    csv
 }
 
 /// File locks: one agent at a time per file.
@@ -593,7 +588,7 @@ pub fn queue_note(ui: &mut egui::Ui, spec: &acc_core::procs::Spec, waiting: Opti
 }
 
 fn num_row(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui) -> egui::Response) {
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         add(ui);
         ui.label(RichText::new(label).size(12.0));
     });
