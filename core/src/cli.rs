@@ -58,6 +58,18 @@ pub fn ask_with(
     options: &[String],
     timeout: u32,
 ) -> Option<String> {
+    ask_full(agent_id, name, detail, options, None, timeout)
+}
+
+/// `ask_with`, plus the lines a file edit changes, shown beside the request (Pro).
+pub fn ask_full(
+    agent_id: &str,
+    name: Option<&str>,
+    detail: &str,
+    options: &[String],
+    diff: Option<&str>,
+    timeout: u32,
+) -> Option<String> {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
@@ -66,6 +78,9 @@ pub fn ask_with(
     let mut e = json!({"event": "approval.required", "agent_id": agent_id, "approval_id": id, "detail": detail, "expires_in": timeout, "options": options});
     if let Some(n) = name {
         e["name"] = n.into();
+    }
+    if let Some(d) = diff {
+        e["diff"] = d.into();
     }
     if !post(&e) {
         return None;
@@ -489,11 +504,19 @@ pub fn main() {
                     e["agent_id"].as_str().unwrap_or("claude"),
                     e["name"].as_str(),
                 );
-                let (decision, why) = match ask(id, name, &describe(&v), timeout) {
-                    Verdict::Approved => ("allow", "Approved in Agent Control Centre"),
-                    Verdict::Denied => ("deny", "Denied in Agent Control Centre"),
-                    Verdict::Unanswered => return, // fall back to the agent's own prompt
-                };
+                // Diff in the approval (Pro): the lines a file edit would change
+                let diff = crate::license::current()
+                    .pro()
+                    .then(|| crate::diff::for_tool(&v))
+                    .flatten();
+                let (decision, why) =
+                    match ask_full(id, name, &describe(&v), &[], diff.as_deref(), timeout)
+                        .as_deref()
+                    {
+                        Some("approved") => ("allow", "Approved in Agent Control Centre"),
+                        Some("denied") => ("deny", "Denied in Agent Control Centre"),
+                        _ => return, // fall back to the agent's own prompt
+                    };
                 println!(
                     "{}",
                     json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": decision, "permissionDecisionReason": why}})

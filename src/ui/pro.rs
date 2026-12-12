@@ -1,6 +1,6 @@
 //! Settings panels for Pro features. Kept apart from the main layout so each one is a single
 //! call from `ui.rs`.
-use super::{AMBER, DANGER, DIM, Kind, button, dim, dim_mono, section};
+use super::{ACCENT, AMBER, DANGER, DIM, FG, Kind, button, dim, dim_mono, section, well};
 use acc_core::config::Config;
 use acc_core::store::Agent;
 use eframe::egui::{self, RichText};
@@ -68,6 +68,36 @@ pub fn hold_note(ui: &mut egui::Ui, a: &Agent) -> bool {
             .clicked();
     });
     go
+}
+
+/// Diff in the approval: the lines a file edit changes, added in green and removed in red.
+pub fn diff_view(ui: &mut egui::Ui, diff: &str) {
+    egui::CollapsingHeader::new(RichText::new("Changes").size(12.0).color(DIM))
+        .id_salt(("diff", diff.len(), diff.lines().next().unwrap_or("")))
+        .default_open(true)
+        .show(ui, |ui| {
+            well(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .max_height(260.0)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        for l in diff.lines() {
+                            let color = match l.chars().next() {
+                                Some('+') => ACCENT,
+                                Some('-') => DANGER,
+                                Some('(') => AMBER,
+                                _ => DIM,
+                            };
+                            let color = if l.starts_with("  ") {
+                                FG.gamma_multiply(0.7)
+                            } else {
+                                color
+                            };
+                            ui.label(RichText::new(l).monospace().size(11.5).color(color));
+                        }
+                    });
+            });
+        });
 }
 
 /// Budget caps and stuck agents: what happens past a limit.
