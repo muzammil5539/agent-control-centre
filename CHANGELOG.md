@@ -3,6 +3,15 @@
 ## 0.4.0 - unreleased
 
 ### Changed
+- **New layout.** Five sections (Agents, Activity, Run, System, Settings), each with its own pages. Narrow
+  windows show a tab bar with the pages as a segmented control; from 600 px wide they move into a sidebar.
+  Badges count waiting approvals and queued tasks; Ctrl+1..5 opens a section and Ctrl+Tab / Ctrl+Shift+Tab
+  move between its pages. Settings is split into General, Alerts, Approvals, Pro and Data pages made of
+  grouped cards with switches. Pin and Compact are icon buttons. The parallel-task limit moved to Run > Queue.
+- **Exports go where you choose.** Settings > Data sets the export folder and, on by default, opens a native
+  Save as box there for each export (diagnostic report and audit log). `acc export --out FILE` writes the
+  report anywhere; `acc export` and `acc audit --out` create missing folders. Config: `export_dir`,
+  `ask_export_path`.
 - **Licence:** from this version, FSL-1.1-MIT (free to use and modify, no competing resale, MIT after two years).
   0.3.0 and earlier stay MIT. Pro is $39 one-time.
 
@@ -18,7 +27,7 @@
   private keys or the app's own folder. `acc hook` denies a Claude Code tool call that names one, with
   any gate and even when the HUD is closed; the HUD denies matching approval requests from other agents
   before they reach you, so a mistaken Approve can't let them through. `protected_paths` in
-  `config.json` or Settings > Protected files; recorded as `approval.blocked` in history and the audit export.
+  `config.json` or Settings > Pro > Protected files; recorded as `approval.blocked` in history and the audit export.
 - **Deny rules and rule packs (Pro).** `deny_patterns` refuse matching requests before anyone is asked; `acc hook`
   applies them whatever the gate, even with the HUD closed, and the HUD records them as `approval.blocked`.
   Eight rule packs in Settings add ready-made allow and deny rules.
@@ -31,7 +40,7 @@
 - **Scheduled agents (Pro).** `schedules` start a command at a local time on chosen days, or every N minutes,
   through the launch queue (so `max_parallel` applies). A run is skipped while the last one is still going or
   queued; times missed while the HUD was closed are skipped. Recorded as `schedule.fired` and `schedule.skipped`.
-  Settings > Scheduled agents adds and removes them.
+  Settings > Pro > Scheduled agents adds and removes them.
 - **Daily digest (Pro).** `digest` and `digest_hour` send one summary a day to the webhooks: agents, finished
   and failed runs, approvals, rule holds, conflicts and spend. Spend increases are logged to `usage.jsonl` for it.
   `acc digest [--hours N] [--send]` prints or sends it. Settings has a Send now button.

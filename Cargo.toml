@@ -16,6 +16,7 @@ acc-core = { path = "core" }
 eframe = { version = "0.37.0", default-features = false, features = ["persistence", "glow", "default_fonts", "accesskit", "clipboard", "x11", "wayland"] }
 global-hotkey = "0.10.0"
 notify-rust = "4.19.0"
+rfd = "0.18.0" # native Save as / folder boxes for exports (xdg portal on Linux)
 serde_json = "1.0.154"
 tiny_http = "0.12.0"
 

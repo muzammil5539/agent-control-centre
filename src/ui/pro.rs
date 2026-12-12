@@ -27,7 +27,7 @@ pub fn protected_files(ui: &mut egui::Ui, cfg: &mut Config, pro: bool) {
     }
     let id = ui.scope_id().with("protected-new");
     let mut new: String = ui.data_mut(|d| d.get_temp(id).unwrap_or_default());
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.add(
             egui::TextEdit::singleline(&mut new)
                 .hint_text("~/work/secrets/*")
@@ -119,7 +119,7 @@ pub fn deny_rules(ui: &mut egui::Ui, cfg: &mut Config, pro: bool) {
     );
     let mut drop = None;
     for (i, p) in cfg.deny_patterns.iter().enumerate() {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if button(ui, "Remove", Kind::Ghost).clicked() {
                 drop = Some(i);
             }
@@ -131,7 +131,7 @@ pub fn deny_rules(ui: &mut egui::Ui, cfg: &mut Config, pro: bool) {
     }
     let id = ui.scope_id().with("deny-new");
     let mut new: String = ui.data_mut(|d| d.get_temp(id).unwrap_or_default());
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.add(
             egui::TextEdit::singleline(&mut new)
                 .hint_text("*git push --force*")
@@ -410,7 +410,7 @@ pub fn schedules(ui: &mut egui::Ui, cfg: &mut Config, pro: bool) {
 }
 
 fn num_row(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui) -> egui::Response) {
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         add(ui);
         ui.label(RichText::new(label).size(12.0));
     });

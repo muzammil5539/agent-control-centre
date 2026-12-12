@@ -1517,23 +1517,35 @@ impl Store {
         })
     }
 
-    /// Write `export()` to `<data dir>/exports/` and return the file.
-    pub fn export_to_file(&self) -> Result<PathBuf, String> {
-        let dir = self
-            .dir
-            .clone()
-            .or_else(data_dir)
-            .ok_or("no data directory")?
-            .join("exports");
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let file = dir.join(format!("report-{}.json", now_secs()));
-        std::fs::write(
-            &file,
-            serde_json::to_string_pretty(&self.export()).unwrap_or_default(),
-        )
-        .map_err(|e| e.to_string())?;
-        Ok(file)
+    /// `export()` as pretty JSON text.
+    pub fn export_json(&self) -> String {
+        serde_json::to_string_pretty(&self.export()).unwrap_or_default()
     }
+
+    /// Write `export()` into the export folder from the settings (default `<data dir>/exports/`) and return the file.
+    pub fn export_to_file(&self) -> Result<PathBuf, String> {
+        let dir = match self.cfg.export_dir.trim() {
+            "" => self
+                .dir
+                .clone()
+                .or_else(data_dir)
+                .ok_or("no data directory")?
+                .join("exports"),
+            d => PathBuf::from(d),
+        };
+        crate::config::write_export(
+            &dir.join(export_name("report", "json")),
+            &self.export_json(),
+        )
+    }
+}
+
+/// A file name for an export made now, such as `report-2026-12-11-235901.json`.
+pub fn export_name(stem: &str, ext: &str) -> String {
+    let t = crate::audit::iso(now_secs())
+        .replace('T', "-")
+        .replace([':', 'Z'], "");
+    format!("{stem}-{t}.{ext}")
 }
 
 const SECRET_KEYS: [&str; 10] = [
