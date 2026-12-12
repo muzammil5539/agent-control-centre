@@ -37,7 +37,7 @@
   <p class="lead">Agent Control Centre is a small native window for Linux and Windows that watches Claude Code,
     Codex, Gemini CLI, Aider and any script you launch. Approve or deny each action with its risk level,
     see what every agent costs, and get the alert on your phone.</p>
-  <a class="cta primary" id="get-pro" href="#pricing">Pro checkout opens soon</a>
+  <a class="cta primary" id="get-pro" href="#pricing">Get Pro</a>
   <a class="cta ghost" href="https://github.com/muzammil5539/agent-control-centre/releases">Download free</a>
   <a class="cta ghost" href="guide/index.html">Read the user guide</a>
 
@@ -61,7 +61,6 @@
       <ul><li>Agent board, approvals, questions</li><li>Launch, pause, resume, stop</li><li>History, cost tracking, desktop notifications</li></ul></div>
     <div class="card pro"><h3>Pro</h3><div class="price">$39 <small>one-time</small></div>
       <p class="launch">Launch offer: $29 for the first 100 buyers with code <code>LAUNCH29</code>.</p>
-      <p class="launch" id="pro-soon">Checkout opens with version 0.4.0 in January. Until then, the free download is fully usable.</p>
       <ul><li>Everything in Free</li><li>Webhooks: Slack, Discord, phone push</li><li>Protected files: secrets and keys off limits</li><li>Budget caps and stuck-agent actions that pause, stop or restart</li><li>Deny rules and ready-made rule packs</li><li>See the diff before you approve a file edit</li><li>Daily digest of runs, failures and cost</li><li>Scheduled agents: run a command at set times</li><li>Cost reports by project and model, with a month forecast</li><li>File locks: two agents never edit one file at once</li><li>Smarter queue: run after, retry, wait for an idle CPU</li><li>Undo points: roll a workspace back to before the agent ran</li><li>Phone approvals: approve or deny from Telegram</li><li>Session replay: step through what an agent did</li><li>Remote machines: agents on your other computers, over your own SSH</li><li>Audit log export</li><li>14-day free trial in the download</li></ul></div>
   </div>
 
@@ -72,26 +71,14 @@
 </main>
 <script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
 <script>
-  // Paddle checkout (launch plan, part 2). Client-side tokens and price IDs are public by design.
-  // GO-LIVE: replace this one line with the live_ token and the live price ID from Paddle's live dashboard.
-  const PADDLE = { token: "test_bf58b3bd8860be2961482515161", priceId: "pri_01m9kmt1etegdjdpq450xd2sn7" };
-  const sandbox = PADDLE.token.startsWith("test_");
-  // A sandbox checkout only takes test cards, so visitors keep seeing "opens soon" while you test.
-  // Open the sandbox checkout yourself with ?checkout=test on the page address.
-  const show = PADDLE.token.startsWith("live_") ||
-    (sandbox && new URLSearchParams(location.search).get("checkout") === "test");
-  if (show) {
-    if (sandbox) Paddle.Environment.set("sandbox");
-    Paddle.Initialize({ token: PADDLE.token });
-    document.getElementById("pro-soon").remove();
-    const button = document.getElementById("get-pro");
-    button.textContent = sandbox ? "Get Pro (test checkout)" : "Get Pro";
-    button.href = "#";
-    button.addEventListener("click", (e) => {
-      e.preventDefault();
-      Paddle.Checkout.open({ items: [{ priceId: PADDLE.priceId, quantity: 1 }] });
-    });
-  }
+  // Paddle checkout. Client-side tokens and price IDs are public by design.
+  // Live values from Paddle's live dashboard: client-side token and the $39 one-time Pro price.
+  const PADDLE = { token: "live_e876fbdd1cfa0c05381e68fefa2", priceId: "pri_01m9n3r8zw3mg20sjm3a2khv61" };
+  Paddle.Initialize({ token: PADDLE.token });
+  document.getElementById("get-pro").addEventListener("click", (e) => {
+    e.preventDefault();
+    Paddle.Checkout.open({ items: [{ priceId: PADDLE.priceId, quantity: 1 }] });
+  });
 </script>
 </body>
 </html>

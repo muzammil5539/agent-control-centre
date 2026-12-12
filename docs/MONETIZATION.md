@@ -70,7 +70,7 @@ already has Pro on. Options:
 - **Signed, installable releases.** Windows code signing (otherwise SmartScreen warns), an `.msi`
   or `winget` package, AppImage or Flatpak for Linux. CI is blocked by the Actions billing lock today.
 - **macOS build.** Biggest market for these tools; eframe supports it, the tray and process control need porting.
-- **A landing page** with checkout (draft in `site/index.html`, not published).
+- Done: **a landing page** with live Paddle checkout (`site/index.html`, published with GitHub Pages).
 - **Phone approvals**, not only alerts: answer an approval from your phone. The most requested feature
   in this category and a strong reason to pay.
 - **Privacy note and terms** for the storefront.
