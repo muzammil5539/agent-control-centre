@@ -37,6 +37,11 @@
 - **Diff in the approval (Pro).** `acc hook` sends the lines an Edit, MultiEdit or Write would change (Write is
   compared with the file on disk) as `diff` on `approval.required`; the HUD shows them under the request in green
   and red. Not part of the action hash, not in history, exports or webhooks.
+- **Phone approvals (Pro).** `phone_approvals`, `telegram_token`, `telegram_chat`, `phone_high_risk`: waiting
+  approvals go to a Telegram bot you make, with Approve and Deny buttons. The HUD polls the bot; no server. A
+  tap counts only from the chat linked with a code from the HUD, with that request's one-time code, while the
+  request is waiting and unchanged. High-risk requests and questions stay at the computer by default. Recorded
+  as `approval.phone`. Decision 0006.
 - **Undo points (Pro).** `undo_points`: a snapshot of a git workspace (untracked files too, made with a private
   index) before each Claude Code prompt and each managed launch, kept as `refs/acc/undo/*`, last 50. Settings and
   `acc undo list | snapshot | show ID | rollback ID --yes` roll the files back without touching HEAD, branches or

@@ -187,6 +187,10 @@ fn main() -> eframe::Result {
                 }
             });
             procs::watch(s.clone(), wake.clone());
+            std::thread::spawn({
+                let (s, wake) = (s.clone(), wake.clone());
+                move || acc_core::phone::run(s, wake) // idle unless phone approvals are on
+            });
             let procs = Arc::new(Mutex::new(Procs::default()));
 
             // Ticker: heartbeat/approval expiry, managed-process exits, the launch queue and saving

@@ -1,7 +1,7 @@
 //! Outgoing webhooks: the same notices the desktop shows, sent to Slack, Discord, ntfy (phone
 //! push) or any URL that takes JSON. Fire-and-forget on a background thread; a slow or broken
-//! endpoint never delays the HUD. Only notices go out: approvals are still answered on this
-//! machine only (decision 0005), so nothing that arrives back can approve anything.
+//! endpoint never delays the HUD. Only notices go out, so nothing that arrives back can approve
+//! anything (decision 0005). Answering from a phone is `phone.rs` (decision 0006).
 use crate::config::Severity;
 use crate::store::Notice;
 use serde::{Deserialize, Serialize};

@@ -91,6 +91,12 @@ Compact mode, and an agent launched from the HUD with its output:
 - **Scheduled agents** *(Pro)*. Start a command at a set time, on the days you pick, or every N minutes, from
   Settings > Pro > Scheduled agents. Runs go through the launch queue, so `max_parallel` still applies, and a run is
   skipped while the last one is still going. Times missed while the HUD was closed are skipped, not caught up.
+- **Phone approvals** *(Pro)*. Answer approval requests from Telegram. Make a bot with @BotFather, paste its
+  token in Settings > Pro > Phone approvals, press Link my phone and send the code it shows to your bot. Each
+  request then arrives in that chat with Approve and Deny. The HUD checks the bot every few seconds itself, so
+  there's no server. Only taps from the linked chat count, a request can be answered once, and one that changed
+  or expired can't be approved. High-risk requests stay at the computer unless you turn on `phone_high_risk`.
+  The request text goes to Telegram with keys and passwords taken out.
 - **Undo points** *(Pro)*. With `undo_points` on, the files of a git workspace are snapshotted before each
   Claude Code prompt and each launch from the HUD, untracked files included. Settings > Pro > Undo points lists the last few for each
   agent's workspace with a Roll back button, and `acc undo list` / `acc undo rollback ID --yes` do the same in a
@@ -213,6 +219,7 @@ Everything above is free except the items marked *Pro*:
 | Smarter queue | Run after another task, retry on failure, wait for an idle CPU |
 | File locks | Two agents can't edit the same file at once |
 | Undo points | Snapshot a workspace before an agent runs, roll back in one click |
+| Phone approvals | Approve or deny from Telegram, no server needed |
 | Cost reports | Spend by project, model and day, with a month forecast |
 | Audit log export | Every decision as CSV or JSON |
 
@@ -291,6 +298,7 @@ one JSON object per line). A broken `config.json` falls back to defaults and the
 | `stuck_mins`, `stuck_action` | `0` (off), `alert` | Minutes without progress before a running agent counts as stuck, and then `alert`, `pause`, `stop` or `restart` (agents launched from the HUD). All but `alert` need Pro. |
 | `allow_patterns` | `[]` | Actions approved without asking (`*` wildcard). Never high-risk ones, and never a command chained with `&&`, `;`, `\|` or `>` unless the rule spells that out. |
 | `deny_patterns` | `[]` | Pro: actions refused before anyone is asked (`*` wildcard), whatever the gate. Win over allow rules. |
+| `phone_approvals`, `telegram_token`, `telegram_chat`, `phone_high_risk` | `false`, `""`, `0`, `false` | Pro: send approval requests to your own Telegram bot and answer them there. The chat is set by the link code; high-risk requests stay at the computer unless `phone_high_risk` is on. |
 | `undo_points` | `false` | Pro: snapshot a git workspace before each Claude Code prompt and each launch, so its files can be rolled back. |
 | `file_locks`, `lock_mins` | `false`, `10` | Pro: refuse an agent's edit to a file another agent is changing; a lock lapses after this many quiet minutes. |
 | `protected_paths` | secrets and keys (see Settings > Pro) | Paths agents may never read or change. A pattern with `/` or `~` matches the full path, one without matches the file name in any folder, `!` makes an exception, `*` matches anything. Empty = off (the app's own folder stays protected). Pro. |

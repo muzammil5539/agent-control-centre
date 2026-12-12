@@ -9,6 +9,7 @@ pub mod diff;
 pub mod digest;
 pub mod license;
 pub mod log;
+pub mod phone;
 pub mod procs;
 pub mod protect;
 pub mod report;

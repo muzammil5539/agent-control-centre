@@ -78,6 +78,14 @@ pub struct Config {
     /// Pro: take a git snapshot of the workspace before each Claude Code turn and each launch,
     /// so the files can be rolled back (see `undo.rs`).
     pub undo_points: bool,
+    /// Pro: send approval requests to a Telegram bot of yours and answer them with a tap.
+    pub phone_approvals: bool,
+    /// The bot's token from @BotFather. Kept in this file only.
+    pub telegram_token: String,
+    /// The linked chat (set by sending the link code to the bot). 0 = not linked.
+    pub telegram_chat: i64,
+    /// Let high-risk requests be approved from the phone too. Off: they are answered at the computer.
+    pub phone_high_risk: bool,
     /// Paths agents may never read or change (Pro). See `protect.rs` for the pattern rules.
     pub protected_paths: Vec<String>,
     /// Only accept events from ids handed out by POST /register.
@@ -129,6 +137,10 @@ impl Default for Config {
             file_locks: false,
             lock_mins: 10,
             undo_points: false,
+            phone_approvals: false,
+            telegram_token: String::new(),
+            telegram_chat: 0,
+            phone_high_risk: false,
             protected_paths: crate::protect::defaults(),
             require_registration: false,
             max_parallel: 2,
